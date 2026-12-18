@@ -22,6 +22,8 @@ export interface UnitCategory {
   name: string
   /** Unit a fresh category starts on. */
   defaultUnit: string
+  /** Lowest physically meaningful value in the base unit, where one exists. */
+  absoluteZero?: number
   units: Unit[]
 }
 
@@ -52,6 +54,8 @@ export const CATEGORIES: UnitCategory[] = [
       u('yd', 'Yard', 'yd', 0.9144),
       u('mi', 'Mile', 'mi', 1609.344),
       u('nmi', 'Nautical mile', 'nmi', 1852),
+      u('au', 'Astronomical unit', 'au', 1.495978707e11),
+      u('ly', 'Light-year', 'ly', 9.4607304725808e15),
     ],
   },
   {
@@ -60,6 +64,8 @@ export const CATEGORIES: UnitCategory[] = [
     defaultUnit: 'kg',
     units: [
       u('mg', 'Milligram', 'mg', 1e-6),
+      u('ct', 'Carat', 'ct', 0.0002),
+      u('gr', 'Grain', 'gr', 6.479891e-5),
       u('g', 'Gram', 'g', 1e-3),
       u('kg', 'Kilogram', 'kg', 1),
       u('t', 'Tonne', 't', 1000),
@@ -73,6 +79,7 @@ export const CATEGORIES: UnitCategory[] = [
     id: 'temperature',
     name: 'Temperature',
     defaultUnit: 'c',
+    absoluteZero: -273.15,
     units: [
       u('c', 'Celsius', '°C', 1),
       u('f', 'Fahrenheit', '°F', 5 / 9, -160 / 9),
@@ -114,6 +121,8 @@ export const CATEGORIES: UnitCategory[] = [
       u('qt', 'Quart (US)', 'qt', 0.946352946),
       u('gal', 'Gallon (US)', 'gal', 3.785411784),
       u('galuk', 'Gallon (UK)', 'gal UK', 4.54609),
+      u('bbl', 'Barrel (oil)', 'bbl', 158.987294928),
+      u('flozuk', 'Fluid ounce (UK)', 'fl oz UK', 0.0284130625),
     ],
   },
   {
@@ -127,6 +136,7 @@ export const CATEGORIES: UnitCategory[] = [
       u('fps', 'Feet per second', 'ft/s', 0.3048),
       u('knot', 'Knot', 'kn', 0.5144444444444445),
       u('mach', 'Mach (at 15 °C)', 'Mach', 340.29),
+      u('c', 'Speed of light', 'c', 299792458),
     ],
   },
   {
@@ -158,6 +168,8 @@ export const CATEGORIES: UnitCategory[] = [
       u('kibps', 'Kibibits per second', 'Kibit/s', 1024),
       u('mibps', 'Mebibits per second', 'Mibit/s', 1048576),
       u('gibps', 'Gibibits per second', 'Gibit/s', 1073741824),
+      u('tbps', 'Terabits per second', 'Tbit/s', 1e12),
+      u('tibps', 'Tebibits per second', 'Tibit/s', 1099511627776),
       u('bps-b', 'Bytes per second', 'B/s', 8),
       u('kbps-b', 'Kilobytes per second', 'kB/s', 8000),
       u('mbps-b', 'Megabytes per second', 'MB/s', 8e6),
@@ -187,6 +199,7 @@ export const CATEGORIES: UnitCategory[] = [
       u('mpa', 'Megapascal', 'MPa', 1000),
       u('bar', 'Bar', 'bar', 100),
       u('mbar', 'Millibar', 'mbar', 0.1),
+      u('hpa', 'Hectopascal', 'hPa', 0.1),
       u('atm', 'Atmosphere', 'atm', 101.325),
       u('psi', 'Pounds per square inch', 'psi', 6.894757293168361),
       u('torr', 'Torr', 'Torr', 0.13332236842105263),
@@ -204,6 +217,7 @@ export const CATEGORIES: UnitCategory[] = [
       u('kcal', 'Kilocalorie', 'kcal', 4184),
       u('wh', 'Watt-hour', 'Wh', 3600),
       u('kwh', 'Kilowatt-hour', 'kWh', 3.6e6),
+      u('mwh', 'Megawatt-hour', 'MWh', 3.6e9),
       u('ev', 'Electronvolt', 'eV', 1.602176634e-19),
       u('btu', 'British thermal unit', 'BTU', 1055.05585262),
       u('ftlb', 'Foot-pound', 'ft·lb', 1.3558179483314004),
@@ -217,6 +231,7 @@ export const CATEGORIES: UnitCategory[] = [
       u('w', 'Watt', 'W', 1),
       u('kw', 'Kilowatt', 'kW', 1000),
       u('mw', 'Megawatt', 'MW', 1e6),
+      u('gw', 'Gigawatt', 'GW', 1e9),
       u('hp', 'Horsepower (mechanical)', 'hp', 745.6998715822702),
       u('ps', 'Horsepower (metric)', 'PS', 735.49875),
       u('btuh', 'BTU per hour', 'BTU/h', 0.2930710701722222),
@@ -235,8 +250,22 @@ export function findUnit(category: UnitCategory, id: string): Unit | undefined {
 /** Convert a value from one unit to another inside a single category. */
 export function convertUnit(value: number, from: Unit, to: Unit): number {
   if (!Number.isFinite(value)) throw new UnitError('Enter a number to convert.')
+  if (!Number.isFinite(from.factor) || from.factor === 0 || !Number.isFinite(to.factor) || to.factor === 0) {
+    throw new UnitError('That unit is not configured correctly.')
+  }
   const base = value * from.factor + (from.offset ?? 0)
   return (base - (to.offset ?? 0)) / to.factor
+}
+
+/**
+ * True when a reading falls below its category's physical floor (absolute
+ * zero for temperature). The conversion still runs; this is a reality warning,
+ * not a parse error.
+ */
+export function isBelowAbsoluteZero(value: number, from: Unit, category: UnitCategory): boolean {
+  if (!Number.isFinite(value) || category.absoluteZero === undefined) return false
+  const base = value * from.factor + (from.offset ?? 0)
+  return base < category.absoluteZero - 1e-9
 }
 
 /** Convert one value into every unit of its category. */
@@ -245,29 +274,77 @@ export function convertToAll(value: number, from: Unit, category: UnitCategory):
 }
 
 /**
- * Read a number out of user input, tolerating the separators people paste
- * (thousands commas, underscores, a leading plus). Throws with a plain reason
- * when the input is not a number.
+ * Read a number out of user input. People paste thousands separators
+ * (`1,000`, `1 000`, `1'000`), decimal commas (`1,5`), both at once
+ * (`1.234,56`) and scientific notation, so all of those are accepted. A lone
+ * comma followed by exactly three digits is read as a thousands separator;
+ * anything else with one comma is a decimal comma. Throws with a plain reason
+ * when the input is not a decimal number.
  */
 export function parseUnitInput(text: string): number {
-  const cleaned = text.trim().replace(/[, _']/g, '')
+  const trimmed = text.trim()
+  if (!trimmed) throw new UnitError('Enter a value to convert.')
+
+  let cleaned = trimmed
+    .replace(/[\s\u00a0\u202f\u2009\u2007_']/g, '')
+    .replace(/\u2212/g, '-')
   if (!cleaned) throw new UnitError('Enter a value to convert.')
+  if (/^[+-]?0[xob]/i.test(cleaned)) {
+    throw new UnitError('Enter a decimal number — hex, binary and octal are not supported.')
+  }
+
+  const dots = (cleaned.match(/\./g) ?? []).length
+  const commas = (cleaned.match(/,/g) ?? []).length
+
+  if (dots && commas) {
+    const lastDot = cleaned.lastIndexOf('.')
+    const lastComma = cleaned.lastIndexOf(',')
+    if (lastDot > lastComma) {
+      if (dots > 1) throw new UnitError('That is not a number. Use one decimal point.')
+      cleaned = cleaned.replace(/,/g, '')
+    } else {
+      if (commas > 1) throw new UnitError('That is not a number. Use one decimal comma.')
+      cleaned = cleaned.replace(/\./g, '').replace(',', '.')
+    }
+  } else if (commas) {
+    const parts = cleaned.split(',')
+    const grouped = parts.length > 1 && parts.slice(1).every((part) => /^\d{3}$/.test(part))
+    if (parts.length === 2 && parts[1].length !== 3) {
+      cleaned = `${parts[0]}.${parts[1]}`
+    } else if (grouped) {
+      cleaned = parts.join('')
+    } else {
+      throw new UnitError('That is not a number. Use one decimal separator and group thousands in threes.')
+    }
+  } else if (dots > 1) {
+    const parts = cleaned.split('.')
+    if (!parts.slice(1).every((part) => /^\d{3}$/.test(part))) {
+      throw new UnitError('That is not a number. Use one decimal point.')
+    }
+    cleaned = parts.join('')
+  }
+
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(cleaned)) {
+    throw new UnitError('That is not a number. Use digits, one decimal separator and an optional exponent.')
+  }
   const value = Number(cleaned)
-  if (!Number.isFinite(value)) throw new UnitError('That is not a number.')
+  if (!Number.isFinite(value)) throw new UnitError('That number is too large to read.')
   return value
 }
 
-/** A compact, readable rendering: fixed for everyday sizes, e-notation at the edges. */
-export function formatUnitValue(value: number): string {
+/**
+ * A compact, readable rendering with the requested number of significant
+ * digits. Very large and very small values fall back to e-notation so a
+ * result never becomes an unreadable run of zeros.
+ */
+export function formatUnitValue(value: number, significantDigits = 8): string {
   if (!Number.isFinite(value)) return '—'
   if (value === 0) return '0'
-  const abs = Math.abs(value)
+  const digits = Math.min(15, Math.max(1, Math.trunc(significantDigits)))
+  const rounded = Number(value.toPrecision(digits))
+  const abs = Math.abs(rounded)
   if (abs >= 1e12 || abs < 1e-6) {
-    return value.toExponential(6).replace(/\.?0+e/, 'e').replace('e+', 'e')
+    return rounded.toExponential(digits - 1).replace(/\.?0+e/i, 'e').replace(/e\+/i, 'e')
   }
-  const decimals = Math.min(10, Math.max(0, 8 - Math.floor(Math.log10(abs)) - 1))
-  return value
-    .toFixed(decimals)
-    .replace(/(\.\d*?)0+$/, '$1')
-    .replace(/\.$/, '')
+  return String(rounded)
 }
