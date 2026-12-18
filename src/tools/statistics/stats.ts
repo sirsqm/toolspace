@@ -9,6 +9,17 @@
 
 export class StatsError extends Error {}
 
+/**
+ * Fixed-decimal display with trailing zeros trimmed, and an em dash for a
+ * figure that does not exist. Lives here rather than in the view so the
+ * on-screen numbers and the copied report cannot disagree.
+ */
+export function formatNumber(value: number | null | undefined, decimals = 4): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  const rounded = Number(value.toFixed(decimals))
+  return Object.is(rounded, -0) ? '0' : rounded.toString()
+}
+
 /** Refuse a paste large enough to make the page stutter. */
 export const MAX_VALUES = 200000
 
@@ -23,7 +34,9 @@ export function parseNumbers(input: string): number[] {
   }
   const numbers: number[] = []
   for (const part of parts) {
-    const value = Number(part)
+    // Spreadsheets copy the true minus sign (U+2212) and some keyboards emit a
+    // fullwidth hyphen; Number() treats both as junk, so fold them first.
+    const value = Number(part.replace(/[\u2212\uff0d]/g, '-'))
     if (!Number.isFinite(value)) throw new StatsError(`"${part}" is not a number`)
     numbers.push(value)
   }
@@ -303,6 +316,19 @@ export function frequencyBuckets(values: readonly number[], requested = 10): Buc
   return buckets
 }
 
+/** A bucket plus its share of the whole set, so the view never divides by zero. */
+export interface HistogramBucket extends Bucket {
+  /** Share of all values in this bucket, 0-100. */
+  share: number
+}
+
+/** Equal-width buckets with each one's share of the total, ready to draw. */
+export function histogram(values: readonly number[], requested = 10): HistogramBucket[] {
+  const buckets = frequencyBuckets(values, requested)
+  const total = values.length
+  return buckets.map((bucket) => ({ ...bucket, share: (bucket.count / total) * 100 }))
+}
+
 /** A plain sentence about the shape, from an already-computed summary. */
 export function describeShape(summary: Summary): string {
   if (summary.count < 3) return 'Too few values to describe the shape.'
@@ -410,4 +436,46 @@ export function summarise(values: readonly number[]): Summary {
     outlierCount: found.length,
     fiveNumber: fiveNumberOfSorted(sorted),
   }
+}
+
+/**
+ * The whole summary as plain text, one figure per line. Kept here rather than
+ * in the view so the copied report is deterministic and testable, and so it
+ * matches the figures on screen exactly.
+ */
+export function summaryText(summary: Summary): string {
+  const interval = (value: Interval | null): string =>
+    value ? `${formatNumber(value.low)} to ${formatNumber(value.high)}` : '—'
+  const outlierList = (): string => {
+    if (summary.outlierCount === 0) return 'none'
+    const shown = summary.outliers.slice(0, 20).map((value) => formatNumber(value, 6))
+    const rest = summary.outlierCount - shown.length
+    return `${shown.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`
+  }
+  const rows: [string, string][] = [
+    ['Count', String(summary.count)],
+    ['Sum', formatNumber(summary.sum, 6)],
+    ['Minimum', formatNumber(summary.min, 6)],
+    ['Maximum', formatNumber(summary.max, 6)],
+    ['Range', formatNumber(summary.range, 6)],
+    ['Mean', formatNumber(summary.mean)],
+    ['Median', formatNumber(summary.median)],
+    ['Mode', summary.mode.length ? summary.mode.join(', ') : 'none'],
+    ['Sample standard deviation', formatNumber(summary.standardDeviationSample)],
+    ['Population standard deviation', formatNumber(summary.standardDeviationPopulation)],
+    ['Sample variance', formatNumber(summary.varianceSample)],
+    ['Population variance', formatNumber(summary.variancePopulation)],
+    ['Q1', formatNumber(summary.quartiles.q1)],
+    ['Q3', formatNumber(summary.quartiles.q3)],
+    ['Interquartile range', formatNumber(summary.quartiles.iqr)],
+    ['Median absolute deviation', formatNumber(summary.medianAbsoluteDeviation)],
+    ['Skewness', formatNumber(summary.skewness)],
+    ['Excess kurtosis', formatNumber(summary.kurtosis)],
+    ['Geometric mean', formatNumber(summary.geometricMean)],
+    ['Harmonic mean', formatNumber(summary.harmonicMean)],
+    ['95% confidence interval', interval(summary.interval95)],
+    ['99% confidence interval', interval(summary.interval99)],
+    ['Outliers (1.5 x IQR)', outlierList()],
+  ]
+  return rows.map(([label, value]) => `${label}: ${value}`).join('\n')
 }

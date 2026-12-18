@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coefficientOfVariation, confidenceInterval, cumulativeShares, describeShape, fiveNumberSummary, frequencyBuckets, geometricMean, harmonicMean, kurtosis, MAX_VALUES, mean, median, medianAbsoluteDeviation, mode, outliers, parseNumbers, percentile, percentileRank, quartiles, skewness, standardDeviation, standardError, StatsError, sum, summarise, variance, zScores } from './stats'
+import { coefficientOfVariation, confidenceInterval, cumulativeShares, describeShape, fiveNumberSummary, formatNumber, frequencyBuckets, geometricMean, harmonicMean, histogram, kurtosis, MAX_VALUES, mean, median, medianAbsoluteDeviation, mode, outliers, parseNumbers, percentile, percentileRank, quartiles, skewness, standardDeviation, standardError, StatsError, sum, summarise, summaryText, variance, zScores } from './stats'
 
 const data = [2, 4, 4, 4, 5, 5, 7, 9]
 
@@ -354,5 +354,69 @@ describe('summarise', () => {
   it('skips means that need positive values', () => {
     expect(summarise([-1, 2, 3]).geometricMean).toBeNull()
     expect(summarise([0, 2, 3]).harmonicMean).toBeNull()
+  })
+})
+
+describe('formatNumber', () => {
+  it('trims trailing zeros and rounds to the asked precision', () => {
+    expect(formatNumber(5)).toBe('5')
+    expect(formatNumber(5.123456)).toBe('5.1235')
+    expect(formatNumber(5.1, 2)).toBe('5.1')
+    expect(formatNumber(1e21)).toBe('1e+21')
+  })
+
+  it('shows a dash for figures that do not exist', () => {
+    expect(formatNumber(null)).toBe('—')
+    expect(formatNumber(undefined)).toBe('—')
+    expect(formatNumber(Number.POSITIVE_INFINITY)).toBe('—')
+    expect(formatNumber(Number.NaN)).toBe('—')
+  })
+
+  it('never prints negative zero', () => {
+    expect(formatNumber(-0.00001, 3)).toBe('0')
+  })
+})
+
+describe('histogram', () => {
+  it('adds each bucket share of the total', () => {
+    const buckets = histogram([1, 2, 3, 4], 2)
+    expect(buckets).toHaveLength(2)
+    expect(buckets.reduce((total, bucket) => total + bucket.share, 0)).toBeCloseTo(100, 10)
+    expect(buckets[0].count).toBe(2)
+  })
+
+  it('keeps one bucket for a set with no spread', () => {
+    expect(histogram([7, 7, 7], 10)).toEqual([{ from: 7, to: 7, count: 3, share: 100 }])
+  })
+})
+
+describe('summaryText', () => {
+  it('reports the figures one per line', () => {
+    const text = summaryText(summarise(data))
+    expect(text).toContain('Count: 8')
+    expect(text).toContain('Mean: 5')
+    expect(text).toContain('Median: 4.5')
+    expect(text).toContain('Outliers (1.5 x IQR): 9')
+    expect(text.split('\n')).toHaveLength(23)
+  })
+
+  it('marks intervals and figures that need more data', () => {
+    const text = summaryText(summarise([1]))
+    expect(text).toContain('95% confidence interval: —')
+    expect(text).toContain('Skewness: —')
+    expect(text).toContain('Geometric mean: 1')
+  })
+
+  it('names every outlier, then counts the rest', () => {
+    const values = [...Array.from({ length: 100 }, () => 0), ...Array.from({ length: 25 }, (_, index) => 1000 + index)]
+    const text = summaryText(summarise(values))
+    expect(text).toContain('and 5 more')
+  })
+})
+
+describe('unicode minus', () => {
+  it('accepts a true minus sign pasted from a spreadsheet', () => {
+    expect(parseNumbers('\u22125, 3')).toEqual([-5, 3])
+    expect(parseNumbers('\uff0d2.5')).toEqual([-2.5])
   })
 })
