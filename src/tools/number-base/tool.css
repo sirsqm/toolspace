@@ -30,3 +30,23 @@
     width: 100%;
   }
 }
+
+/* Example values sit under the field as tappable chips, so the tool shows what
+   it wants before anything is typed and a keyboard user can start with Tab. */
+.ts-nb-examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ts-nb-examples__label {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* A rejected value flags the field itself, not just the note below it. */
+#ts-nb-value[aria-invalid='true'] {
+  border-color: var(--danger);
+}

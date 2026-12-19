@@ -2,6 +2,7 @@ import {
   actions,
   button,
   checkbox,
+  chips,
   copyButton,
   field,
   kvList,
@@ -16,11 +17,19 @@ import {
 } from '../../core/components'
 import { el } from '../../core/dom'
 import type { Tool } from '../../core/types'
-import { describe, digitRange, formatInBase, groupDigits, parseInBase } from './number'
+import { describe, digitRange, formatInBase, groupDigits, parseInBase, withPrefix } from './number'
 
 const BASE_LABEL: Record<number, string> = { 2: 'binary', 8: 'octal', 10: 'decimal', 16: 'hex' }
 /** Where breaks make a digit string easiest to read. */
 const AUTO_GROUP: Record<number, number> = { 2: 4, 8: 3, 10: 3, 16: 4 }
+
+const EXAMPLES: { label: string; value: string; base: number }[] = [
+  { label: '255', value: '255', base: 10 },
+  { label: '0xFF', value: '0xFF', base: 16 },
+  { label: '0b1010_1010', value: '0b1010_1010', base: 2 },
+  { label: 'dead_beef', value: 'dead_beef', base: 16 },
+  { label: 'zz', value: 'zz', base: 36 },
+]
 
 function baseOptions() {
   return Array.from({ length: 35 }, (_, index) => index + 2).map((base) => ({
@@ -41,6 +50,7 @@ const tool: Tool = {
     let padBits = 0
     let grouping = -1
     let uppercase = false
+    let prefix = false
     // The clean output for the clipboard, independent of the grouped display.
     let rawResult = ''
 
@@ -52,8 +62,9 @@ const tool: Tool = {
 
     const inputHint = el('p', { class: 'ts-k-hint' })
     inputHint.id = 'ts-nb-value-hint'
-    // Tie the accepted-digit hint to the field so it is read out with the label.
-    input.setAttribute('aria-describedby', inputHint.id)
+    // Tie the accepted-digit hint and the error to the field so both are read
+    // out with the label.
+    input.setAttribute('aria-describedby', `${inputHint.id} ts-nb-error`)
     function updateHint() {
       inputHint.textContent = `Accepts ${digitRange(inputBase)}. Spaces, commas, underscores and apostrophes are ignored.`
       input.placeholder = inputBase === 2 ? '1010' : inputBase === 8 ? '377' : inputBase === 16 ? 'ff' : inputBase === 10 ? '255' : 'value'
@@ -61,14 +72,15 @@ const tool: Tool = {
     updateHint()
 
     const error = note('', 'danger')
+    error.id = 'ts-nb-error'
     error.hidden = true
     // Announced when it appears, without stealing focus from the value field.
     error.setAttribute('aria-live', 'polite')
 
     const result = outputBlock('', {
       label: 'Result',
-      // Copy the clean digits, not the grouped display.
-      copy: () => rawResult,
+      // Copy the clean digits (plus any chosen prefix), not the grouped display.
+      copy: () => clip(rawResult, outputBase),
     })
     const rows = kvList()
     rows.classList.add('ts-nb-bases')
@@ -109,7 +121,10 @@ const tool: Tool = {
     })
     padding.id = 'ts-nb-pad'
     const groupBy = select({
-      options: [{ value: '-1', label: 'Auto grouping' }, ...[0, 3, 4, 8].map((size) => ({ value: String(size), label: size ? `Group by ${size}` : 'No grouping' }))],
+      options: [
+        { value: '-1', label: 'Auto grouping' },
+        ...[0, 3, 4, 8].map((size) => ({ value: String(size), label: size ? `Group by ${size}` : 'No grouping' })),
+      ],
       value: '-1',
       onChange: (value) => {
         grouping = Number(value)
@@ -124,9 +139,17 @@ const tool: Tool = {
       return grouping === -1 ? AUTO_GROUP[base] ?? 0 : grouping
     }
 
+    /** Grouped, prefixed text for display. */
     function display(text: string, base: number): string {
       const size = groupSize(base)
-      return size > 0 ? groupDigits(text, size) : text
+      const body = size > 0 ? groupDigits(text, size) : text
+      return prefix ? withPrefix(body, base) : body
+    }
+
+    /** Clean text for the clipboard: no grouping, prefix only when asked for. */
+    function clip(text: string, base: number): string {
+      if (!text) return text
+      return prefix ? withPrefix(text, base) : text
     }
 
     // A "All bases" row: grouped on screen for readability, but the copy button
@@ -138,7 +161,7 @@ const tool: Tool = {
         el('span', { class: 'ts-k-kv__label' }, label),
         el('span', { class: 'ts-k-kv__value ts-k-mono' }, display(raw, base)),
       )
-      const copy = copyButton(raw, { label: 'Copy', size: 'sm' })
+      const copy = copyButton(() => clip(raw, base), { label: 'Copy', size: 'sm' })
       copy.setAttribute('aria-label', `Copy ${label} value`)
       row.append(copy)
       return row
@@ -156,7 +179,11 @@ const tool: Tool = {
       inputBase = nextInput
       outputBase = nextOutput
 
-      if (carried !== null) input.value = formatInBase(carried, inputBase, 0, uppercase)
+      if (carried !== null) {
+        const text = formatInBase(carried, inputBase, 0, uppercase)
+        // The prefix is now legal input in this base, so keep it if it is on.
+        input.value = prefix ? withPrefix(text, inputBase) : text
+      }
       updateHint()
       run()
     }
@@ -167,10 +194,30 @@ const tool: Tool = {
       input.focus()
     }
 
+    function loadExample(value: string, base: number) {
+      inputBase = base
+      from.value = String(base)
+      input.value = value
+      updateHint()
+      run()
+      input.focus()
+    }
+
+    function setError(message: string) {
+      error.textContent = message
+      error.hidden = false
+      input.setAttribute('aria-invalid', 'true')
+    }
+
+    function clearError() {
+      error.hidden = true
+      input.removeAttribute('aria-invalid')
+    }
+
     function run() {
       const raw = input.value.trim()
       if (!raw) {
-        error.hidden = true
+        clearError()
         rawResult = ''
         result.setValue('—')
         result.setLabel('Result')
@@ -183,7 +230,7 @@ const tool: Tool = {
         const value = parseInBase(input.value, inputBase)
         const converted = describe(value, padBits, uppercase)
 
-        error.hidden = true
+        clearError()
 
         const outText = formatInBase(value, outputBase, padBits, uppercase)
         rawResult = outText
@@ -192,8 +239,8 @@ const tool: Tool = {
         result.setMeta(BASE_LABEL[outputBase] ?? '')
 
         statsRow.replaceChildren(
-          stat({ label: 'Bits', value: String(converted.bitLength) }),
-          stat({ label: 'Bytes', value: String(converted.byteLength) }),
+          stat({ label: converted.bitLength === 1 ? 'Bit' : 'Bits', value: String(converted.bitLength) }),
+          stat({ label: converted.byteLength === 1 ? 'Byte' : 'Bytes', value: String(converted.byteLength) }),
           stat({ label: `Base ${outputBase} digits`, value: String(outText.replace('-', '').length) }),
         )
 
@@ -207,8 +254,7 @@ const tool: Tool = {
 
         rows.replaceChildren(...entries.map(([label, text, base]) => baseRow(label, text, base)))
       } catch (err) {
-        error.textContent = err instanceof Error ? err.message : 'Could not convert this value.'
-        error.hidden = false
+        setError(err instanceof Error ? err.message : 'Could not convert this value.')
         rawResult = ''
         result.setValue('—')
         result.setLabel('Result')
@@ -218,6 +264,29 @@ const tool: Tool = {
       }
     }
 
+    const prefixToggle = checkbox({
+      label: 'Show base prefix',
+      hint: '0x, 0b, 0o for hex, binary and octal',
+      onChange: (checked) => {
+        prefix = checked
+        run()
+      },
+    })
+
+    const exampleRow = el(
+      'div',
+      { class: 'ts-nb-examples' },
+      el('span', { class: 'ts-nb-examples__label' }, 'Try'),
+      chips(
+        EXAMPLES.map((example) => ({
+          label: example.label,
+          value: example.value,
+          title: `Load ${example.label} as base ${example.base}`,
+          onClick: () => loadExample(example.value, example.base),
+        })),
+      ),
+    )
+
     root.append(
       toolLayout(
         { wide: true },
@@ -225,16 +294,23 @@ const tool: Tool = {
           { title: 'Value', icon: 'hash' },
           field(input, { label: 'Value', forId: input.id }),
           inputHint,
+          exampleRow,
           actions(
             field(from, { label: 'From', forId: from.id, grow: true }),
             button('Swap', { icon: 'swap', variant: 'ghost', onClick: swap, title: 'Swap the from and to bases' }),
             field(to, { label: 'To', forId: to.id, grow: true }),
           ),
           actions(
-            field(padding, { label: 'Padding', forId: padding.id, grow: true }),
+            field(padding, {
+              label: 'Padding',
+              forId: padding.id,
+              grow: true,
+              hint: 'Leading zeros to a minimum width; negative values are never padded.',
+            }),
             field(groupBy, { label: 'Grouping', forId: groupBy.id, grow: true }),
           ),
           actions(
+            prefixToggle,
             checkbox({
               label: 'Uppercase letters',
               hint: 'hex and higher bases',
@@ -248,13 +324,12 @@ const tool: Tool = {
           error,
           // Results change without a navigation; tell assistive tech so it is
           // announced rather than silently updated.
-          el('div', { 'aria-live': 'polite', class: 'ts-nb-live' },
-            result,
-            statsRow,
-          ),
+          el('div', { 'aria-live': 'polite', class: 'ts-nb-live' }, result, statsRow),
         ),
         panel({ title: 'All bases', icon: 'layers' }, rows),
-        note('Conversion uses arbitrary-precision integers, so large values stay exact.'),
+        note(
+          'Conversion uses arbitrary-precision integers, so large values stay exact. On input, 0x, 0o and 0b prefixes are accepted in their own base.',
+        ),
       ),
     )
 

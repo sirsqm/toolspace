@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { bitLength, convert, describe as describeNumber, digitRange, formatInBase, groupDigits, parseInBase } from './number'
+import {
+  MAX_DIGITS,
+  basePrefix,
+  bitLength,
+  convert,
+  describe as describeNumber,
+  digitRange,
+  formatInBase,
+  groupDigits,
+  parseInBase,
+  withPrefix,
+} from './number'
 
 describe('parseInBase', () => {
   it('parses common bases', () => {
@@ -172,5 +183,104 @@ describe('digitRange', () => {
     expect(digitRange(10)).toBe('0–9')
     expect(digitRange(16)).toBe('0–9 and a–f')
     expect(digitRange(36)).toBe('0–9 and a–z')
+  })
+})
+
+describe('parseInBase — prefixes', () => {
+  it('accepts the prefix that matches the chosen base, in either case', () => {
+    expect(parseInBase('0xDEAD_BEEF', 16)).toBe(0xdeadbeefn)
+    expect(parseInBase('0X10', 16)).toBe(16n)
+    expect(parseInBase('0b1010_1010', 2)).toBe(170n)
+    expect(parseInBase('0o755', 8)).toBe(493n)
+    expect(parseInBase('-0x10', 16)).toBe(-16n)
+  })
+
+  it('names the base a mismatched prefix implies, and how to fix it', () => {
+    expect(() => parseInBase('0xFF', 10)).toThrow(/prefix means base 16/)
+    expect(() => parseInBase('0xFF', 10)).toThrow(/Change From, or remove the prefix/)
+    expect(() => parseInBase('0b101', 16)).toThrow(/prefix means base 2/)
+    expect(() => parseInBase('0o7', 2)).toThrow(/prefix means base 8/)
+  })
+
+  it('rejects a second sign with a message that says what is wrong', () => {
+    expect(() => parseInBase('--1', 10)).toThrow(/single leading/)
+    expect(() => parseInBase('+-1', 10)).toThrow(/single leading/)
+  })
+})
+
+describe('parseInBase — unicode and limits', () => {
+  it('folds native decimal-digit blocks, not just compatibility forms', () => {
+    expect(parseInBase('١٢٣', 10)).toBe(123n) // Arabic-Indic
+    expect(parseInBase('۱۲۳', 10)).toBe(123n) // Eastern Arabic-Indic
+    expect(parseInBase('१२३', 10)).toBe(123n) // Devanagari
+    expect(parseInBase('๑๒๓', 10)).toBe(123n) // Thai
+    expect(parseInBase('𝟏𝟐𝟑', 10)).toBe(123n) // mathematical bold
+    expect(parseInBase('１２３', 10)).toBe(123n) // full-width, via NFKC
+  })
+
+  it('still rejects characters that are not digits in any block', () => {
+    expect(() => parseInBase('12🙂', 10)).toThrow(/not a digit in base 10/)
+  })
+
+  it('refuses a paste longer than the limit with a specific message', () => {
+    const tooLong = '1'.repeat(MAX_DIGITS + 1)
+    expect(() => parseInBase(tooLong, 2)).toThrow(/limit is 200,000/)
+    expect(() => parseInBase(tooLong, 2)).toThrow(/Convert a shorter value/)
+  })
+
+  it('still accepts a paste right at the limit', () => {
+    const atLimit = '1'.repeat(MAX_DIGITS)
+    expect(parseInBase(atLimit, 2)).toBe(2n ** BigInt(MAX_DIGITS) - 1n)
+  })
+})
+
+describe('parseInBase — chunked accumulation', () => {
+  it('matches a digit-by-digit fold on long values in every base', () => {
+    const alphabet = '0123456789abcdefghijklmnopqrstuvwxyz'
+    for (let base = 2; base <= 36; base++) {
+      const digits = alphabet[base - 1].repeat(400)
+      let expected = 0n
+      for (const char of digits) expected = expected * BigInt(base) + BigInt(parseInt(char, 36))
+      expect(parseInBase(digits, base)).toBe(expected)
+    }
+  })
+
+  it('keeps long binary values exact', () => {
+    const bits = '1' + '0'.repeat(999) + '1'
+    expect(parseInBase(bits, 2)).toBe(2n ** 1000n + 1n)
+  })
+})
+
+describe('prefixes on output', () => {
+  it('names the prefix a base conventionally uses', () => {
+    expect(basePrefix(2)).toBe('0b')
+    expect(basePrefix(8)).toBe('0o')
+    expect(basePrefix(16)).toBe('0x')
+    expect(basePrefix(10)).toBe('')
+    expect(basePrefix(36)).toBe('')
+  })
+
+  it('puts the prefix after a minus sign, never before it', () => {
+    expect(withPrefix('ff', 16)).toBe('0xff')
+    expect(withPrefix('-ff', 16)).toBe('-0xff')
+    expect(withPrefix('1010', 2)).toBe('0b1010')
+    expect(withPrefix('377', 8)).toBe('0o377')
+    expect(withPrefix('255', 10)).toBe('255')
+    expect(withPrefix('zz', 36)).toBe('zz')
+  })
+})
+
+describe('formatInBase — exact padding widths', () => {
+  it('uses the fewest digits that can hold the requested bits', () => {
+    expect(formatInBase(0n, 2, 8)).toBe('00000000')
+    expect(formatInBase(0n, 16, 8)).toBe('00')
+    expect(formatInBase(0n, 8, 8)).toBe('000')
+    expect(formatInBase(0n, 10, 8)).toBe('000') // 2^8 = 256 needs three decimal digits
+    expect(formatInBase(0n, 36, 64)).toHaveLength(13) // 36^12 < 2^64 <= 36^13
+  })
+
+  it('leaves an unpadded value alone', () => {
+    expect(formatInBase(0n, 10)).toBe('0')
+    expect(formatInBase(42n, 36)).toBe('16')
   })
 })
