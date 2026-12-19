@@ -82,6 +82,7 @@ const tool: Tool = {
       // Copy the clean digits (plus any chosen prefix), not the grouped display.
       copy: () => clip(rawResult, outputBase),
     })
+    const resultCopy = result.querySelector('button') as HTMLButtonElement | null
     const rows = kvList()
     rows.classList.add('ts-nb-bases')
     // The result block below is the single live region; this redundant "all
@@ -222,6 +223,7 @@ const tool: Tool = {
         result.setValue('—')
         result.setLabel('Result')
         result.setMeta('')
+        if (resultCopy) resultCopy.disabled = true
         statsRow.replaceChildren()
         rows.replaceChildren(note('Type a value to see it in every base.', 'neutral'))
         return
@@ -237,6 +239,7 @@ const tool: Tool = {
         result.setValue(display(outText, outputBase))
         result.setLabel(`Result in base ${outputBase}`)
         result.setMeta(BASE_LABEL[outputBase] ?? '')
+        if (resultCopy) resultCopy.disabled = false
 
         statsRow.replaceChildren(
           stat({ label: converted.bitLength === 1 ? 'Bit' : 'Bits', value: String(converted.bitLength) }),
@@ -250,6 +253,9 @@ const tool: Tool = {
           ['Octal', converted.octal, 8],
           ['Binary', converted.binary, 2],
         ]
+        if (![2, 8, 10, 16].includes(inputBase) && inputBase !== outputBase) {
+          entries.push([`Base ${inputBase}`, formatInBase(value, inputBase, padBits, uppercase), inputBase])
+        }
         if (![2, 8, 10, 16].includes(outputBase)) entries.push([`Base ${outputBase}`, outText, outputBase])
 
         rows.replaceChildren(...entries.map(([label, text, base]) => baseRow(label, text, base)))
@@ -259,8 +265,9 @@ const tool: Tool = {
         result.setValue('—')
         result.setLabel('Result')
         result.setMeta('')
+        if (resultCopy) resultCopy.disabled = true
         statsRow.replaceChildren()
-        rows.replaceChildren()
+        rows.replaceChildren(note('Nothing to show until the value above can be read.', 'neutral'))
       }
     }
 

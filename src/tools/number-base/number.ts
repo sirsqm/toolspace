@@ -69,7 +69,7 @@ export function basePrefix(base: number): string {
  */
 export function withPrefix(text: string, base: number): string {
   const prefix = basePrefix(base)
-  if (!prefix) return text
+  if (!prefix || !text) return text
   return text.startsWith('-') ? `-${prefix}${text.slice(1)}` : `${prefix}${text}`
 }
 

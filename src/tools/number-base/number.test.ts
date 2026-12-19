@@ -268,6 +268,11 @@ describe('prefixes on output', () => {
     expect(withPrefix('255', 10)).toBe('255')
     expect(withPrefix('zz', 36)).toBe('zz')
   })
+
+  it('leaves an empty value empty rather than returning a bare prefix', () => {
+    expect(withPrefix('', 16)).toBe('')
+    expect(withPrefix('', 2)).toBe('')
+  })
 })
 
 describe('formatInBase — exact padding widths', () => {
