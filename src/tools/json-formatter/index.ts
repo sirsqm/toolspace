@@ -247,10 +247,9 @@ const tool: Tool = {
       event.preventDefault()
       if (timer) clearTimeout(timer)
       run()
-      if (result.ok) {
-        output.tabIndex = -1
-        output.focus()
-      }
+      // Land on the Copy action rather than the output box: focusing the box
+      // would make a screen reader read a whole megabyte of JSON aloud.
+      if (result.ok && copyButtonEl && !copyButtonEl.disabled) copyButtonEl.focus()
     })
 
     root.append(
