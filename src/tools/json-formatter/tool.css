@@ -1,14 +1,41 @@
-.ts-json-block {
+.ts-json-error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ts-json-snippet {
   margin: 0;
-  padding: 12px 14px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-input);
   font-family: var(--mono);
   font-size: 13px;
-  line-height: 1.5;
-  max-height: 420px;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  line-height: 1.45;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.ts-json-snippet > span {
+  display: block;
+  white-space: pre;
+}
+
+.ts-json-caret {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* Announced by screen readers only; the visible panels carry the same text. */
+.ts-json-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
