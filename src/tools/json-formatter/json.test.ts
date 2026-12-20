@@ -116,6 +116,19 @@ describe('parseJsonText', () => {
       expect(issue.hint.length, text).toBeGreaterThan(10)
     }
   })
+
+  it('refuses absurd nesting instead of blowing the stack', () => {
+    const result = parseJsonText('['.repeat(600) + ']'.repeat(600))
+    expect(result.ok).toBe(false)
+    expect(result.issue!.message).toMatch(/500 levels/)
+    expect(result.issue!.hint).toMatch(/flatten/i)
+  })
+
+  it('still reads and formats reasonable nesting', () => {
+    const result = parseJsonText('['.repeat(200) + ']'.repeat(200))
+    expect(result.ok).toBe(true)
+    expect(formatJson(result.value, 2).length).toBeGreaterThan(200)
+  })
 })
 
 describe('parseJsonText warnings', () => {
@@ -131,6 +144,11 @@ describe('parseJsonText warnings', () => {
   it('quotes paths that are not plain identifiers', () => {
     const result = parseJsonText('{"odd key": 1, "odd key": 2}')
     expect(result.warnings[0].path).toBe('$["odd key"]')
+  })
+
+  it('says where the first copy of a duplicate key was', () => {
+    const result = parseJsonText('{\n  "id": 1,\n  "id": 2\n}')
+    expect(result.warnings[0].message).toMatch(/first on line 2/)
   })
 
   it('leaves unique keys alone', () => {

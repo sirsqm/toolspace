@@ -25,6 +25,8 @@ export interface JsonParseResult {
 }
 
 const WHITESPACE = new Set([' ', '\t', '\n', '\r'])
+/** Deeper than this and the browser cannot format the result reliably. */
+const MAX_DEPTH = 500
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y
 const SIMPLE_KEY = /^[A-Za-z_$][\w$]*$/
 
@@ -116,11 +118,17 @@ class Reader {
     }
   }
 
-  private readValue(path: string): unknown {
+  private readValue(path: string, depth = 0): unknown {
+    if (depth > MAX_DEPTH) {
+      throw this.fail(
+        `This document nests more than ${MAX_DEPTH} levels deep.`,
+        'Flatten it — no JSON consumer needs that, and a browser tab cannot format it reliably.',
+      )
+    }
     this.skipWhitespace()
     const char = this.peek()
-    if (char === '{') return this.readObject(path)
-    if (char === '[') return this.readArray(path)
+    if (char === '{') return this.readObject(path, depth)
+    if (char === '[') return this.readArray(path, depth)
     if (char === '"') return this.readString()
     if (char === '-' || (char >= '0' && char <= '9')) return this.readNumber(path)
     if (char === 't' || char === 'f' || char === 'n') return this.readLiteral()
@@ -256,10 +264,10 @@ class Reader {
     }
   }
 
-  private readObject(path: string): Record<string, unknown> {
+  private readObject(path: string, depth: number): Record<string, unknown> {
     this.next()
     const out: Record<string, unknown> = {}
-    const seen = new Set<string>()
+    const seen = new Map<string, number>()
     this.skipWhitespace()
     if (this.peek() === '}') {
       this.next()
@@ -280,22 +288,25 @@ class Reader {
           'Every member is a double-quoted key, a colon, then a value — for example "id": 1.',
         )
       }
+      const keyLine = this.line
       const key = this.readString()
       const keyPath = childPath(path, key)
-      if (seen.has(key)) {
+      const firstLine = seen.get(key)
+      if (firstLine === undefined) {
+        seen.set(key, keyLine)
+      } else {
         this.warnings.push({
           kind: 'duplicate-key',
           path: keyPath,
-          message: `The key ${JSON.stringify(key)} appears more than once in this object. Only the last value is kept, so the earlier one is dropped.`,
+          message: `The key ${JSON.stringify(key)} appears more than once in this object — first on line ${firstLine}. Only the last value is kept, so the earlier one is dropped.`,
         })
       }
-      seen.add(key)
       this.skipWhitespace()
       if (this.peek() !== ':') {
         throw this.fail(`A colon is missing after the key ${JSON.stringify(key)}.`, 'Write the member as "key": value.')
       }
       this.next()
-      out[key] = this.readValue(keyPath)
+      out[key] = this.readValue(keyPath, depth + 1)
       this.skipWhitespace()
       const separator = this.peek()
       if (separator === ',') {
@@ -313,7 +324,7 @@ class Reader {
     }
   }
 
-  private readArray(path: string): unknown[] {
+  private readArray(path: string, depth: number): unknown[] {
     this.next()
     const out: unknown[] = []
     this.skipWhitespace()
@@ -326,7 +337,7 @@ class Reader {
       if (this.peek() === ']') {
         throw this.fail('A trailing comma sits before the closing bracket.', 'Remove the comma after the last item.')
       }
-      out.push(this.readValue(`${path}[${out.length}]`))
+      out.push(this.readValue(`${path}[${out.length}]`, depth + 1))
       this.skipWhitespace()
       const separator = this.peek()
       if (separator === ',') {
