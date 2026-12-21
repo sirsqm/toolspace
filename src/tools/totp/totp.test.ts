@@ -50,6 +50,10 @@ describe('base32', () => {
     expect(() => base32Decode('ABCDEFGHJ')).toThrow(/not a valid Base32 length/)
   })
 
+  it('refuses an absurdly long paste instead of decoding it', () => {
+    expect(() => base32Decode('A'.repeat(1025))).toThrow(/far longer than a real setup key/)
+  })
+
   it('reports key length in bytes and bits', () => {
     expect(describeSecret('JBSWY3DPEHPK3PXP')).toEqual({ bytes: 10, bits: 80, weak: true })
     const strong = base32Encode(new Uint8Array(20))

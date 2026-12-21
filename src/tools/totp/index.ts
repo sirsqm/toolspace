@@ -282,9 +282,14 @@ const tool: Tool = {
 
     async function updateHotp() {
       const raw = counter.value.trim()
-      if (!secret.value.trim()) {
+      let key: Uint8Array
+      try {
+        key = base32Decode(secret.value)
+      } catch {
+        // The Secret panel already explains a bad secret; keep this panel quiet.
         hotpCode = ''
         hotpOut.setValue('—')
+        hotpOut.setMeta('')
         if (hotpCopy) hotpCopy.disabled = true
         hotpError.hidden = true
         return
@@ -306,7 +311,7 @@ const tool: Tool = {
 
       try {
         const opts = options()
-        const next = await hotp(base32Decode(secret.value), value, opts.digits, opts.algorithm)
+        const next = await hotp(key, value, opts.digits, opts.algorithm)
         hotpError.hidden = true
         hotpCode = next
         hotpOut.setValue(formatCode(next))

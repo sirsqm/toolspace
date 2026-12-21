@@ -35,6 +35,8 @@ export interface SecretInfo {
 export const DEFAULT_DIGITS = 6
 export const DEFAULT_STEP = 30
 export const MIN_SECRET_BITS = 128
+/** No real setup key is this long; the bound keeps a stray paste cheap. */
+export const MAX_SECRET_CHARS = 1024
 
 export class TotpError extends Error {}
 
@@ -49,6 +51,9 @@ export function normalizeBase32(input: string): string {
 export function base32Decode(input: string): Uint8Array {
   const clean = normalizeBase32(input)
   if (!clean) throw new TotpError('The secret is empty. Paste the Base32 key your authenticator app shows.')
+  if (clean.length > MAX_SECRET_CHARS) {
+    throw new TotpError(`The secret is ${clean.length} characters long — far longer than a real setup key, which is usually 16 to 64. Check that you pasted the key and not something else.`)
+  }
   const invalid = clean.match(/[^A-Z2-7]/)
   if (invalid) {
     throw new TotpError(`“${invalid[0]}” is not a Base32 character. Base32 uses A–Z and 2–7; spaces, dashes and “=” padding are ignored.`)
