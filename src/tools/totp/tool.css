@@ -1,7 +1,7 @@
 .ts-otp-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   padding: 20px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -10,10 +10,12 @@
 
 .ts-otp-code {
   font-family: var(--mono);
-  font-size: 40px;
-  letter-spacing: 0.12em;
+  font-size: clamp(26px, 8vw, 42px);
+  line-height: 1.15;
+  letter-spacing: 0.1em;
   color: var(--accent-strong);
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .ts-otp-progress {
@@ -27,19 +29,48 @@
   height: 100%;
   width: 100%;
   background: var(--accent-strong);
-  transition: width 0.3s linear;
+  transition: width 0.25s linear;
 }
 
-.ts-otp-inline { font-family: var(--mono); font-size: 18px; color: var(--accent-strong); }
-
-.ts-uri-out {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-input);
+.ts-otp-secretmeta {
+  display: block;
+  margin-top: -2px;
   font-family: var(--mono);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.ts-otp-secretmeta.is-warn {
+  color: var(--warn);
+}
+
+.ts-otp-error {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Announced by screen readers only; the visible panels carry the same text. */
+.ts-otp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-otp-progress-inner {
+    transition: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .ts-otp-code {
+    letter-spacing: 0.04em;
+  }
 }
