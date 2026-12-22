@@ -170,7 +170,10 @@ describe('detectCase', () => {
     expect(detectCase('hello.world')).toBe('dot.case')
     expect(detectCase('hello world')).toBe('lower case')
     expect(detectCase('HELLO WORLD')).toBe('UPPER CASE')
-    expect(detectCase('Hello World')).toBe('mixed case')
+    expect(detectCase('Hello World')).toBe('Title Case')
+    expect(detectCase('The Lord of the Rings')).toBe('Title Case')
+    expect(detectCase('The quick brown fox.')).toBe('Sentence case')
+    expect(detectCase('the Quick brown FOX')).toBe('mixed case')
   })
 })
 

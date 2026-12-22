@@ -187,6 +187,10 @@ export function detectCase(input: string): string {
     if (!/\p{L}/u.test(text)) return 'numbers'
     if (text === text.toUpperCase()) return 'UPPER CASE'
     if (text === text.toLowerCase()) return 'lower case'
+    // Ask the converters themselves which style reproduces the text, so the
+    // readout cannot disagree with what the rows above actually do.
+    if (titleCase(text) === text) return 'Title Case'
+    if (sentenceCase(text) === text) return 'Sentence case'
     return 'mixed case'
   }
   if (text.includes('_')) return /^\p{Lu}[\p{Lu}\p{N}_]*$/u.test(text) ? 'CONSTANT_CASE' : 'snake_case'
