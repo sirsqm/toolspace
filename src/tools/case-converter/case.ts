@@ -222,7 +222,8 @@ function sortLines(lines: string[], mode: SortMode): string[] {
 
 /** Apply the line-level transforms in a predictable order: trim, dedupe, sort, reverse. */
 export function transformLines(input: string, options: LineOptions): string {
-  let lines = input.split('\n')
+  // CRLF and lone CR pastes must not leave a stray \r glued to every line.
+  let lines = input.replace(/\r\n?/g, '\n').split('\n')
   if (options.trim) lines = lines.map((line) => line.trim()).filter((line) => line.length > 0)
   if (options.dedupe) lines = [...new Set(lines)]
   lines = sortLines(lines, options.sort ?? 'keep')

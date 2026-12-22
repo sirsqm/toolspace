@@ -2,6 +2,10 @@
    and the copy button sits at the end so the column of values stays aligned.
    Values wrap instead of truncating, because a truncated conversion is useless. */
 .ts-case-list { display: flex; flex-direction: column; }
+/* A flex display beats the UA [hidden] rule, so restate it for the blocks
+   this tool toggles. */
+.ts-case-list[hidden],
+.ts-case-empty[hidden] { display: none; }
 
 .ts-case-head {
   display: flex;

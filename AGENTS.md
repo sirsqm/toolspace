@@ -113,6 +113,13 @@ is actionable:
   re-measure once attached (a `ResizeObserver` on the element is the clean fix),
   and never assume the first layout pass is real.
 
+- **`hidden` loses to a class that sets `display`.** A tool that gives a
+  container `display: flex` (or grid) and then toggles `el.hidden` gets no
+  hiding at all: the class rule beats the UA `[hidden]` rule, so the block
+  stays on screen with empty contents. Restate it next to the class —
+  `.ts-case-list[hidden] { display: none; }` — rather than reaching for
+  `!important`. The case-converter's empty state shipped this bug once.
+
 - **`tool-styles.ts` must keep `eager: true`.** Per-tool `tool.css` is discovered
   with `import.meta.glob(..., { eager: true, query: '?inline' })`. Drop `eager`
   and Vite stops inlining those files, so every tool's custom CSS silently

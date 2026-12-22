@@ -203,6 +203,11 @@ describe('transformLines', () => {
     expect(transformLines('b\na', { ...base, sort: 'az', reverse: true })).toBe('b\na')
   })
 
+  it('normalises CRLF and lone CR before splitting', () => {
+    expect(transformLines('b\r\na\r\n', { ...base, trim: true, sort: 'az' })).toBe('a\nb')
+    expect(transformLines('b\ra', { ...base })).toBe('b\na')
+  })
+
   it('handles empty input and single lines', () => {
     expect(transformLines('', base)).toBe('')
     expect(transformLines('only', { ...base, trim: true, sort: 'az' })).toBe('only')
