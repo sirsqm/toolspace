@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ChmodError, digitToPermission, emptyPermissions, explain, fromOctal, fromSymbolic, permissionDigit, toOctal, toSymbolic } from './chmod'
+import { ChmodError, digitToPermission, displayOctal, emptyPermissions, explain, fromOctal, fromSymbolic, permissionDigit, toOctal, toSymbolic } from './chmod'
 
 describe('digit conversion', () => {
   it('maps a digit to flags', () => {
@@ -95,5 +95,87 @@ describe('explain', () => {
 describe('emptyPermissions', () => {
   it('starts with no bits set', () => {
     expect(toOctal(emptyPermissions())).toBe('0000')
+  })
+})
+
+describe('displayOctal', () => {
+  it('drops the leading special digit when it is zero', () => {
+    expect(displayOctal(fromOctal('644'))).toBe('644')
+    expect(displayOctal(fromOctal('000'))).toBe('000')
+  })
+
+  it('keeps four digits when a special bit is set', () => {
+    expect(displayOctal(fromOctal('1777'))).toBe('1777')
+    expect(displayOctal(fromOctal('4755'))).toBe('4755')
+  })
+})
+
+describe('ls -l symbolic modes', () => {
+  it('ignores a leading file-type character', () => {
+    expect(toOctal(fromSymbolic('-rw-r--r--'))).toBe('0644')
+    expect(toOctal(fromSymbolic('drwxr-xr-x'))).toBe('0755')
+    expect(toOctal(fromSymbolic('lrwxrwxrwx'))).toBe('0777')
+    expect(toOctal(fromSymbolic('-rwSr--r--'))).toBe('4644')
+  })
+
+  it('rejects a ten-character string with an unknown type letter', () => {
+    expect(() => fromSymbolic('zrw-r--r--')).toThrow(ChmodError)
+  })
+
+  it('rejects letters in the wrong slot', () => {
+    expect(() => fromSymbolic('wrxr-xr-x')).toThrow(ChmodError)
+    expect(() => fromSymbolic('rwxrwxrwq')).toThrow(ChmodError)
+    expect(() => fromSymbolic('rwtr--r--')).toThrow(ChmodError)
+  })
+
+  it('accepts uppercase special bits that clear execute', () => {
+    expect(toSymbolic(fromSymbolic('rwxrwxrwT'))).toBe('rwxrwxrwT')
+    expect(toOctal(fromSymbolic('rwxrwxrwT'))).toBe('1776')
+  })
+})
+
+describe('every mode round-trips', () => {
+  it('octal -> symbolic -> octal and octal -> display for all 4096 modes', () => {
+    for (let value = 0; value < 0o7777 + 1; value += 1) {
+      const octal = value.toString(8).padStart(4, '0')
+      const permissions = fromOctal(octal)
+      expect(toOctal(permissions)).toBe(octal)
+      expect(toOctal(fromSymbolic(toSymbolic(permissions)))).toBe(octal)
+      expect(displayOctal(permissions)).toBe(octal[0] === '0' ? octal.slice(1) : octal)
+    }
+  })
+})
+
+describe('permission warnings', () => {
+  it('flags a world-writable mode', () => {
+    const warnings = explain(fromOctal('666')).warnings
+    expect(warnings.some((item) => item.tone === 'warn' && /Other can write/.test(item.text))).toBe(true)
+  })
+
+  it('says nothing risky about 644', () => {
+    expect(explain(fromOctal('644')).warnings).toEqual([])
+  })
+
+  it('flags setuid without owner execute as inert', () => {
+    const warnings = explain(fromOctal('4644')).warnings
+    expect(warnings.some((item) => /setuid does nothing/.test(item.text))).toBe(true)
+  })
+
+  it('calls out setuid on a writable file as dangerous', () => {
+    const warnings = explain(fromOctal('4777')).warnings
+    expect(warnings.some((item) => item.tone === 'danger' && /unsafe/.test(item.text))).toBe(true)
+  })
+})
+
+describe('fromOctal boundaries', () => {
+  it('accepts 0o prefix and surrounding spaces', () => {
+    expect(toOctal(fromOctal('  0o755  '))).toBe('0755')
+  })
+
+  it('rejects empty, too long and out-of-range input', () => {
+    expect(() => fromOctal('')).toThrow(ChmodError)
+    expect(() => fromOctal('75555')).toThrow(ChmodError)
+    expect(() => fromOctal('0o')).toThrow(ChmodError)
+    expect(() => fromOctal('78')).toThrow(ChmodError)
   })
 })

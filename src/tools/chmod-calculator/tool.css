@@ -1,3 +1,15 @@
-/* Rows of permission checkboxes, plus the row label. */
-.ts-chmod-grid { display: flex; flex-direction: column; gap: 6px; }
-.ts-chmod-who { flex: none; width: 56px; }
+/* One row per class: a fixed label then the three bit checkboxes. The row
+   wraps rather than squeezing the boxes at 360px. */
+.ts-chmod-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.ts-chmod-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ts-chmod-who { flex: none; width: 64px; font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
+
+/* Special bits carry a hint, so they wrap on their own line. */
+.ts-chmod-special { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; }
+
+/* The result badges sit in an aria-live region; keep them from overflowing. */
+.ts-chmod-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ts-chmod-status [hidden] { display: none; }
+
+.ts-chmod-warnings { display: flex; flex-direction: column; gap: 8px; }
+.ts-chmod-warnings:empty { display: none; }

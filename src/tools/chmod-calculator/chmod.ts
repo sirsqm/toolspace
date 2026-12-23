@@ -49,6 +49,16 @@ export function toOctal(permissions: Permissions): string {
   return `${special}${digits.join('')}`
 }
 
+/**
+ * The mode as people write it: four digits only when a special bit is set,
+ * otherwise the familiar three (`644`, not `0644`). `toOctal` stays padded so
+ * it is unambiguous for commands and round-trips.
+ */
+export function displayOctal(permissions: Permissions): string {
+  const full = toOctal(permissions)
+  return full[0] === '0' ? full.slice(1) : full
+}
+
 /** Parse 3- or 4-digit octal notation (with an optional leading 0). */
 export function fromOctal(input: string): Permissions {
   const digits = input.trim().replace(/^0o/i, '')
@@ -81,10 +91,17 @@ export function toSymbolic(permissions: Permissions): string {
   }).join('')
 }
 
-/** Parse a symbolic string such as `rwxr-xr-x` or `rwSr--r--`. */
+/** Parse a symbolic string such as `rwxr-xr-x`, `rwSr--r--` or an `ls -l`
+ *  field like `-rw-r--r--` (the leading file-type letter is ignored). */
 export function fromSymbolic(input: string): Permissions {
-  const text = input.trim()
-  if (!/^[rwxsStT-]{9}$/.test(text)) throw new ChmodError('Symbolic notation must be exactly 9 characters, e.g. rwxr-xr-x.')
+  let text = input.trim()
+  if (text.length === 10 && /^[-dlbcps]$/.test(text[0])) text = text.slice(1)
+  // Each slot has a narrow alphabet: read is r or -, write is w or -, and the
+  // execute slot also carries the special bit (s/S for owner and group, t/T
+  // for other). Rejecting stray letters stops a typo becoming a silent mode.
+  if (!/^[r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-]$/.test(text)) {
+    throw new ChmodError('Symbolic notation needs 9 characters like rwxr-xr-x, or an ls -l mode like -rw-r--r--.')
+  }
   const permissions = emptyPermissions()
   NAMES.forEach((who, index) => {
     const chunk = text.slice(index * 3, index * 3 + 3)
@@ -102,11 +119,17 @@ export function fromSymbolic(input: string): Permissions {
   return permissions
 }
 
+export interface PermissionWarning {
+  tone: 'warn' | 'danger'
+  text: string
+}
+
 export interface Explanation {
   owner: string
   group: string
   other: string
   special: string[]
+  warnings: PermissionWarning[]
   commands: string
 }
 
@@ -122,13 +145,27 @@ export function explain(permissions: Permissions): Explanation {
   if (permissions.special.setuid) special.push('setuid — the file runs with the owner’s privileges')
   if (permissions.special.setgid) special.push('setgid — the file runs with the group’s privileges (or new files inherit the directory group)')
   if (permissions.special.sticky) special.push('sticky — only owners may delete entries in the directory')
-  const octal = toOctal(permissions)
+  const warnings: PermissionWarning[] = []
+  if (permissions.other.write) {
+    warnings.push({ tone: 'warn', text: 'Other can write — anyone on the system can change this file.' })
+  }
+  if (permissions.special.setuid && !permissions.owner.execute) {
+    warnings.push({ tone: 'warn', text: 'setuid does nothing without the owner execute bit, so this file will not run as its owner.' })
+  }
+  if (permissions.special.setgid && !permissions.group.execute) {
+    warnings.push({ tone: 'warn', text: 'setgid does nothing without the group execute bit.' })
+  }
+  if (permissions.special.setuid && (permissions.group.write || permissions.other.write)) {
+    warnings.push({ tone: 'danger', text: 'setuid plus group or other write is unsafe: someone else can replace the file and run code as its owner.' })
+  }
+  const octal = displayOctal(permissions)
   const symbolic = toSymbolic(permissions)
   return {
     owner: describe(permissions.owner),
     group: describe(permissions.group),
     other: describe(permissions.other),
     special,
+    warnings,
     commands: `chmod ${octal} file.txt\nchmod ${symbolic} file.txt`,
   }
 }
