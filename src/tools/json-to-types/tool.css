@@ -1,0 +1,27 @@
+/* The output column holds the code block, the download action and the live
+   status, so it needs the same vertical rhythm as a panel. */
+.ts-json2ts-output { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+/* Generated code keeps its own indentation; the block scrolls rather than
+   wrapping long interface lines into an unreadable shape. */
+.ts-json2ts-code {
+  margin: 0;
+  font: inherit;
+  white-space: pre;
+  tab-size: 2;
+}
+.ts-json2ts-body { overflow: auto; }
+
+/* Empty state: plain prose, not monospace code. */
+.ts-json2ts-empty {
+  margin: 0;
+  font-family: var(--sans);
+  color: var(--muted);
+}
+
+/* Examples row: label above a wrapping chip row at narrow widths. */
+.ts-json2ts-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.ts-json2ts-examples .ts-k-label { margin: 0; }
+
+/* Live status is quiet; the error note carries the loud message. */
+.ts-json2ts-status { margin: 0; min-height: 1.2em; font-size: var(--text-sm); color: var(--muted); }

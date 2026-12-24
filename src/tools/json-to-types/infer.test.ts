@@ -90,4 +90,137 @@ describe('inferTypes', () => {
     const json = '{"z":1,"a":{"x":true}}'
     expect(run(json)).toBe(run(json))
   })
+
+  it('reuses a type name when a matching shape is already declared', () => {
+    const code = run('{"user":{"x":1},"users":[{"x":1}]}')
+    expect(code).toContain('users: User[];')
+    expect(code).not.toContain('unknown')
+  })
+
+  it('reuses a shape regardless of field order', () => {
+    const code = run('{"user":{"x":1,"y":2},"users":[{"y":2,"x":1}]}')
+    expect(code).toContain('users: User[];')
+    expect(code).not.toContain('export interface User2')
+  })
+
+  it('keeps distinct shapes apart when names collide', () => {
+    const code = run('{"user":{"x":1},"users":[{"y":"a"}]}')
+    expect(code).toContain('export interface User {')
+    expect(code).toContain('export interface User2 {')
+    expect(code).toContain('users: User2[];')
+  })
+
+  it('singularises irregular plurals', () => {
+    expect(run('{"people":[{"id":1}]}')).toContain('people: Person[];')
+    expect(run('{"children":[{"id":1}]}')).toContain('children: Child[];')
+    expect(run('{"addresses":[{"id":1}]}')).toContain('addresses: Address[];')
+  })
+
+  it('leaves already-singular and uncountable names alone', () => {
+    expect(run('{"series":[{"id":1}]}')).toContain('series: Series[];')
+    expect(run('{"status":[{"id":1}]}')).toContain('status: Status[];')
+    expect(run('{"data":[{"id":1}]}')).toContain('data: Data[];')
+  })
+
+  it('does not shrink short words that end in s', () => {
+    expect(run('{"class":[{"id":1}]}')).toContain('class: Class[];')
+  })
+
+  it('unions an object with a primitive in an array', () => {
+    const code = run('{"value":[{"a":1},2]}')
+    expect(code).toContain('value: (Value | number)[];')
+    expect(code).toContain('export interface Value {')
+  })
+
+  it('dedupes repeated shapes in an array', () => {
+    const code = run('[{"id":1},{"id":2},{"id":3}]')
+    expect(code.match(/export interface/g)?.length).toBe(1)
+  })
+
+  it('renders type aliases when asked', () => {
+    const code = inferTypes('{"user":{"id":1}}', { style: 'type' }).code
+    expect(code).toContain('export type Root = {')
+    expect(code).toContain('export type User = {')
+    expect(code).not.toContain('interface')
+  })
+
+  it('renders an empty object as Record<string, never> in type style', () => {
+    expect(inferTypes('{}', { style: 'type' }).code).toContain('export type Root = Record<string, never>')
+  })
+
+  it('omits export when asked', () => {
+    const code = inferTypes('{"a":1}', { exported: false }).code
+    expect(code).toContain('interface Root {')
+    expect(code).not.toContain('export ')
+  })
+
+  it('reports the root type name and counts', () => {
+    const result = inferTypes('{"user":{"id":1},"tags":["a"]}', { rootName: 'payload' })
+    expect(result.rootType).toBe('Payload')
+    expect(result.typeCount).toBe(2)
+    expect(result.fieldCount).toBe(3)
+  })
+
+  it('counts a root alias as a type', () => {
+    const result = inferTypes('[{"id":1}]')
+    expect(result.typeCount).toBe(2)
+    expect(result.rootType).toBe('Root')
+  })
+
+  it('sanitises a root name that is not an identifier', () => {
+    expect(inferTypes('{"a":1}', { rootName: '2 cool-name' }).code).toContain('export interface Type2CoolName {')
+  })
+
+  it('handles unicode keys and values', () => {
+    const code = run('{"naïve":"café","emoji 🎉":[{"ok":true}]}')
+    expect(code).toContain('naïve: string;')
+    expect(code).toContain('"emoji 🎉": Emoji[];')
+  })
+
+  it('keeps nulls as their own union member', () => {
+    expect(run('{"a":[1,null]}')).toContain('a: (number | null)[];')
+  })
+
+  it('stays fast on a large array of records', () => {
+    const items = Array.from({ length: 4000 }, (_, index) => ({ id: index, name: `item ${index}`, tags: ['a', 'b'] }))
+    const start = performance.now()
+    const code = inferTypes(JSON.stringify({ items })).code
+    const elapsed = performance.now() - start
+    expect(code).toContain('items: Item[];')
+    expect(elapsed).toBeLessThan(1500)
+  })
+})
+
+describe('inferTypes errors', () => {
+  it('names the line and column of a syntax error', () => {
+    let caught: unknown
+    try {
+      inferTypes('{\n  "a": 1\n  "b": 2\n}')
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(JsonTypeError)
+    const err = caught as JsonTypeError
+    expect(err.line).toBe(3)
+    expect(err.message).toMatch(/line 3/i)
+    expect(err.message).toMatch(/missing comma/i)
+  })
+
+  it('explains an unclosed value', () => {
+    expect(() => inferTypes('{"a": [1, 2')).toThrow(/ends before a value is complete|Not valid JSON/i)
+  })
+
+  it('explains empty input', () => {
+    expect(() => inferTypes('')).toThrow(/Not valid JSON/)
+  })
+
+  it('refuses absurdly deep nesting with a clear message', () => {
+    const deep = '['.repeat(400) + ']'.repeat(400)
+    expect(() => inferTypes(deep)).toThrow(/more than 200 levels deep/)
+  })
+
+  it('still accepts nesting inside the limit', () => {
+    const deep = '['.repeat(50) + '1' + ']'.repeat(50)
+    expect(inferTypes(deep).code).toContain('export type Root =')
+  })
 })
