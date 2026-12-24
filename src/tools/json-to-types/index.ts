@@ -191,6 +191,7 @@ const tool: Tool = {
 
     const clearButton = button('Clear', {
       variant: 'ghost',
+      size: 'sm',
       icon: 'eraser',
       onClick: () => {
         input.value = ''
@@ -198,52 +199,57 @@ const tool: Tool = {
         input.focus()
       },
     })
+    clearButton.classList.add('ts-json2ts-clear')
 
-    root.append(
-      toolLayout(
-        { wide: true },
-        panel(
-          { title: 'JSON', icon: 'code' },
-          field(input, { label: 'JSON', forId: input.id }),
-          hint,
-          el(
-            'div',
-            { class: 'ts-json2ts-examples' },
-            el('span', { class: 'ts-k-label' }, 'Examples'),
-            examples,
-          ),
-          actions(
-            field(rootName, { label: 'Root type name', forId: rootName.id, grow: true }),
-            field(
-              segmented({
-                items: [
-                  { value: 'interface', label: 'Interfaces' },
-                  { value: 'type', label: 'Type aliases' },
-                ],
-                value: style,
-                label: 'Declaration style',
-                onChange: (value) => {
-                  style = value as RenderStyle
-                  run()
-                },
-              }),
-              { label: 'Declaration style' },
-            ),
-            checkbox({
-              label: 'Add export',
-              checked: exported,
-              onChange: (checked) => {
-                exported = checked
-                run()
-              },
-            }),
-          ),
-          actions(clearButton),
-          error,
-        ),
-        el('div', { class: 'ts-json2ts-output' }, output, actions(downloadButton), status),
+    const inputPanel = panel(
+      { title: 'JSON', icon: 'code' },
+      field(input, { label: 'JSON', forId: input.id }),
+      hint,
+      el(
+        'div',
+        { class: 'ts-json2ts-examples' },
+        el('span', { class: 'ts-k-label' }, 'Examples'),
+        examples,
+        clearButton,
       ),
+      actions(
+        field(rootName, { label: 'Root type name', forId: rootName.id, grow: true }),
+        field(
+          segmented({
+            items: [
+              { value: 'interface', label: 'Interfaces' },
+              { value: 'type', label: 'Type aliases' },
+            ],
+            value: style,
+            label: 'Declaration style',
+            onChange: (value) => {
+              style = value as RenderStyle
+              run()
+            },
+          }),
+          { label: 'Declaration style' },
+        ),
+        checkbox({
+          label: 'Add export',
+          checked: exported,
+          onChange: (checked) => {
+            exported = checked
+            run()
+          },
+        }),
+      ),
+      error,
     )
+
+    const outputColumn = el(
+      'div',
+      { class: 'ts-json2ts-output' },
+      output,
+      actions(downloadButton),
+      status,
+    )
+
+    root.append(toolLayout({ wide: true }, el('div', { class: 'ts-json2ts-grid' }, inputPanel, outputColumn)))
 
     run()
   },

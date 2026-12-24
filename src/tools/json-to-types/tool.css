@@ -1,13 +1,22 @@
+/* Input and output sit side by side once there is room; below that the tool
+   stacks, input first. */
+.ts-json2ts-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+@media (min-width: 1000px) {
+  .ts-json2ts-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+}
+
 /* The output column holds the code block, the download action and the live
    status, so it needs the same vertical rhythm as a panel. */
 .ts-json2ts-output { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 
-/* Generated code keeps its own indentation; the block scrolls rather than
-   wrapping long interface lines into an unreadable shape. */
+/* Generated code keeps its own indentation. Lines wrap rather than forcing a
+   horizontal scrollbar, so a very long key cannot make the block scroll
+   sideways. */
 .ts-json2ts-code {
   margin: 0;
   font: inherit;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   tab-size: 2;
 }
 .ts-json2ts-body { overflow: auto; }
@@ -25,3 +34,7 @@
 
 /* Live status is quiet; the error note carries the loud message. */
 .ts-json2ts-status { margin: 0; min-height: 1.2em; font-size: var(--text-sm); color: var(--muted); }
+
+/* Clear sits at the far end of the examples row and drops to its own line
+   when the chips wrap at 360px. */
+.ts-json2ts-clear { margin-left: auto; }
