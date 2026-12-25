@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDuration, countWeekdays, DateError, dayOfYear, daysInMonth, diffDates, formatDate, isLeapYear, isoWeek, parseDate, quarter } from './date'
+import { addDuration, countWeekdays, DURATION_PRESETS, DURATION_UNITS, DateError, dayOfYear, daysInMonth, diffDates, endOfMonth, formatDate, isLeapYear, isoDuration, isoWeek, parseDate, presetValues, quarter } from './date'
 
 describe('isLeapYear / daysInMonth', () => {
   it('knows leap years including century rules', () => {
@@ -159,5 +159,88 @@ describe('isoWeek / dayOfYear / quarter', () => {
     expect(quarter(parseDate('2024-01-01'))).toBe(1)
     expect(quarter(parseDate('2024-04-01'))).toBe(2)
     expect(quarter(parseDate('2024-12-31'))).toBe(4)
+  })
+})
+
+describe('years below 100', () => {
+  it('keeps a four-digit year instead of jumping a century', () => {
+    expect(parseDate('0050-03-05').getUTCFullYear()).toBe(50)
+    expect(formatDate(parseDate('0050-03-05'))).toBe('0050-03-05')
+  })
+
+  it('keeps every calendar helper on the same year', () => {
+    expect(dayOfYear(parseDate('0050-03-05'))).toBe(64)
+    expect(isoWeek(parseDate('0050-01-04'))).toEqual({ year: 50, week: 1 })
+    expect(countWeekdays(parseDate('0050-01-03'), parseDate('0050-01-07'))).toBe(5)
+    expect(formatDate(addDuration(parseDate('0050-01-31'), { months: 1 }))).toBe('0050-02-28')
+  })
+})
+
+describe('addDuration guard rails', () => {
+  it('rejects fractional amounts rather than truncating them', () => {
+    expect(() => addDuration(parseDate('2024-01-01'), { days: 1.5 })).toThrow(/whole number/)
+    expect(() => addDuration(parseDate('2024-01-01'), { years: 0.5 })).toThrow(DateError)
+  })
+
+  it('rejects values that are not numbers', () => {
+    expect(() => addDuration(parseDate('2024-01-01'), { hours: Number.NaN })).toThrow(/must be a number/)
+    expect(() => addDuration(parseDate('2024-01-01'), { minutes: Number.POSITIVE_INFINITY })).toThrow(/must be a number/)
+  })
+
+  it('accepts an empty duration and zero', () => {
+    expect(formatDate(addDuration(parseDate('2024-01-01'), {}))).toBe('2024-01-01')
+    expect(formatDate(addDuration(parseDate('2024-01-01'), { days: 0 }))).toBe('2024-01-01')
+  })
+})
+
+describe('endOfMonth', () => {
+  it('lands on the last day of the month', () => {
+    expect(formatDate(endOfMonth(parseDate('2024-02-10')))).toBe('2024-02-29')
+    expect(formatDate(endOfMonth(parseDate('2023-02-10')))).toBe('2023-02-28')
+    expect(formatDate(endOfMonth(parseDate('2024-04-01')))).toBe('2024-04-30')
+    expect(formatDate(endOfMonth(parseDate('2024-12-31')))).toBe('2024-12-31')
+  })
+
+  it('keeps the time of day', () => {
+    expect(formatDate(endOfMonth(parseDate('2024-02-10T13:45')), true)).toBe('2024-02-29T13:45:00')
+  })
+})
+
+describe('isoDuration', () => {
+  it('writes calendar units then a clock part', () => {
+    expect(isoDuration(diffDates(parseDate('2020-01-15'), parseDate('2024-03-20')))).toBe('P4Y2M5D')
+    expect(isoDuration(diffDates(parseDate('2024-01-01T10:00'), parseDate('2024-01-01T11:30')))).toBe('PT1H30M')
+    expect(isoDuration(diffDates(parseDate('2024-01-01T10:00'), parseDate('2024-01-02T10:00:30')))).toBe('P1DT30S')
+  })
+
+  it('writes zero as PT0S and a reversed range as negative', () => {
+    expect(isoDuration(diffDates(parseDate('2024-06-06'), parseDate('2024-06-06')))).toBe('PT0S')
+    expect(isoDuration(diffDates(parseDate('2024-01-02'), parseDate('2024-01-01')))).toBe('-P1D')
+  })
+})
+
+describe('duration presets', () => {
+  it('fills every field the UI shows, so stale units are cleared', () => {
+    for (const preset of DURATION_PRESETS) {
+      const values = presetValues(preset)
+      expect(Object.keys(values).sort()).toEqual(DURATION_UNITS.map((unit) => unit.key).sort())
+      expect(Object.values(values).reduce((sum, amount) => sum + Math.abs(amount), 0)).toBeGreaterThan(0)
+    }
+  })
+
+  it('sets only the units the preset names', () => {
+    expect(presetValues(DURATION_PRESETS[0])).toEqual({ years: 0, months: 0, weeks: 1, days: 0, hours: 0, minutes: 0 })
+  })
+
+  it('applies to a date with month-end clamping', () => {
+    const sixMonths = DURATION_PRESETS.find((preset) => preset.label === '6 months')!
+    const oneYear = DURATION_PRESETS.find((preset) => preset.label === '1 year')!
+    expect(formatDate(addDuration(parseDate('2024-01-31'), sixMonths.duration))).toBe('2024-07-31')
+    expect(formatDate(addDuration(parseDate('2024-02-29'), oneYear.duration))).toBe('2025-02-28')
+  })
+
+  it('has unique, non-empty labels and named units', () => {
+    expect(new Set(DURATION_PRESETS.map((preset) => preset.label)).size).toBe(DURATION_PRESETS.length)
+    for (const unit of DURATION_UNITS) expect(unit.label.trim()).not.toBe('')
   })
 })

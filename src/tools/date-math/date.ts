@@ -48,7 +48,17 @@ export function parseDate(input: string): Date {
   if (day < 1 || day > daysInMonth(year, month)) throw new DateError(`${year}-${match[2]} has no day ${day}`)
   if (hour > 23 || minute > 59 || second > 59) throw new DateError('Time must be within a normal day')
 
-  return new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  return utcDate(year, month - 1, day, hour, minute, second)
+}
+
+/**
+ * Build a UTC instant without `Date.UTC`'s two-digit-year rule — `Date.UTC(50,
+ * 0, 1)` means 1950, so a year below 100 would silently jump a century.
+ */
+function utcDate(year: number, month: number, day: number, hour = 0, minute = 0, second = 0): Date {
+  const date = new Date(Date.UTC(2000, month, day, hour, minute, second))
+  date.setUTCFullYear(year)
+  return date
 }
 
 function pad(value: number, width = 2): string {
@@ -62,8 +72,26 @@ export function formatDate(date: Date, withTime = false): string {
   return `${base}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`
 }
 
+const DURATION_LABELS: Record<keyof Duration, string> = {
+  years: 'Years',
+  months: 'Months',
+  weeks: 'Weeks',
+  days: 'Days',
+  hours: 'Hours',
+  minutes: 'Minutes',
+  seconds: 'Seconds',
+}
+
 /** Add a duration, clamping the day when the target month is shorter. */
 export function addDuration(date: Date, duration: Duration): Date {
+  for (const [key, label] of Object.entries(DURATION_LABELS) as [keyof Duration, string][]) {
+    const amount = duration[key]
+    if (amount === undefined) continue
+    // `setUTCDate` truncates silently, so 1.5 days would move the date by one.
+    if (!Number.isFinite(amount)) throw new DateError(`${label} must be a number`)
+    if (!Number.isInteger(amount)) throw new DateError(`${label} must be a whole number, not ${amount}`)
+  }
+
   const result = new Date(date.getTime())
   const totalMonths = (duration.years ?? 0) * 12 + (duration.months ?? 0)
 
@@ -155,8 +183,8 @@ export function diffDates(from: Date, to: Date): Difference {
 
 /** Count Monday-Friday days between two dates, inclusive of both ends. */
 export function countWeekdays(from: Date, to: Date): number {
-  const start = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()))
-  const end = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate()))
+  const start = utcDate(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate())
+  const end = utcDate(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate())
   if (end.getTime() < start.getTime()) return countWeekdays(to, from)
 
   const fullWeeks = Math.floor((end.getTime() - start.getTime()) / (7 * 86400000))
@@ -177,10 +205,10 @@ export interface IsoWeek {
 
 /** ISO-8601 week number: weeks start on Monday and week 1 holds the first Thursday. */
 export function isoWeek(date: Date): IsoWeek {
-  const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
+  const target = utcDate(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
   const day = (target.getUTCDay() + 6) % 7
   target.setUTCDate(target.getUTCDate() - day + 3)
-  const firstThursday = new Date(Date.UTC(target.getUTCFullYear(), 0, 4))
+  const firstThursday = utcDate(target.getUTCFullYear(), 0, 4)
   const firstDay = (firstThursday.getUTCDay() + 6) % 7
   firstThursday.setUTCDate(firstThursday.getUTCDate() - firstDay + 3)
   const week = 1 + Math.round((target.getTime() - firstThursday.getTime()) / (7 * 86400000))
@@ -189,12 +217,64 @@ export function isoWeek(date: Date): IsoWeek {
 
 /** Day of the year, counting from 1. */
 export function dayOfYear(date: Date): number {
-  const start = Date.UTC(date.getUTCFullYear(), 0, 1)
-  const current = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+  const start = utcDate(date.getUTCFullYear(), 0, 1).getTime()
+  const current = utcDate(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()).getTime()
   return Math.floor((current - start) / 86400000) + 1
 }
 
 /** Quarter of the year, 1-4. */
 export function quarter(date: Date): number {
   return Math.floor(date.getUTCMonth() / 3) + 1
+}
+
+/** Last day of the month, keeping the time of day. */
+export function endOfMonth(date: Date): Date {
+  const result = new Date(date.getTime())
+  result.setUTCDate(daysInMonth(date.getUTCFullYear(), date.getUTCMonth() + 1))
+  return result
+}
+
+export type DurationUnit = 'years' | 'months' | 'weeks' | 'days' | 'hours' | 'minutes'
+
+/** The units the UI offers, in the order they read. */
+export const DURATION_UNITS: { key: DurationUnit; label: string }[] = [
+  { key: 'years', label: 'Years' },
+  { key: 'months', label: 'Months' },
+  { key: 'weeks', label: 'Weeks' },
+  { key: 'days', label: 'Days' },
+  { key: 'hours', label: 'Hours' },
+  { key: 'minutes', label: 'Minutes' },
+]
+
+export interface DurationPreset {
+  label: string
+  duration: Duration
+}
+
+/** One-click amounts for the common "plus a week / plus a quarter" cases. */
+export const DURATION_PRESETS: DurationPreset[] = [
+  { label: '1 week', duration: { weeks: 1 } },
+  { label: '2 weeks', duration: { weeks: 2 } },
+  { label: '30 days', duration: { days: 30 } },
+  { label: '90 days', duration: { days: 90 } },
+  { label: '6 months', duration: { months: 6 } },
+  { label: '1 year', duration: { years: 1 } },
+]
+
+/** Every field the UI shows, so a preset can clear the units it does not use. */
+export function presetValues(preset: DurationPreset): Record<DurationUnit, number> {
+  const values: Record<DurationUnit, number> = { years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0 }
+  for (const { key } of DURATION_UNITS) values[key] = preset.duration[key] ?? 0
+  return values
+}
+
+/**
+ * The gap as an ISO-8601 duration ("P4Y2M5D", "PT1H30M"). Calendar units come
+ * first, then the clock part after `T`; zero is the standard "PT0S".
+ */
+export function isoDuration(diff: Pick<Difference, 'negative' | 'years' | 'months' | 'days' | 'hours' | 'minutes' | 'seconds'>): string {
+  const calendar = `${diff.years ? `${diff.years}Y` : ''}${diff.months ? `${diff.months}M` : ''}${diff.days ? `${diff.days}D` : ''}`
+  const clock = `${diff.hours ? `${diff.hours}H` : ''}${diff.minutes ? `${diff.minutes}M` : ''}${diff.seconds ? `${diff.seconds}S` : ''}`
+  const body = clock ? `${calendar}T${clock}` : calendar
+  return `${diff.negative ? '-' : ''}P${body || 'T0S'}`
 }
