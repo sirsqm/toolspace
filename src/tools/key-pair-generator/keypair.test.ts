@@ -244,10 +244,11 @@ describe('OpenSSH private key', () => {
         expect(new TextDecoder().decode(priv.string())).toBe(EXPECTED[algorithm].type.replace('ecdsa-sha2-', ''))
         // Uncompressed point: a 0x04 tag then X and Y, each bits/8 bytes.
         expect(priv.string().length).toBe(1 + (EXPECTED[algorithm].bits / 8) * 2)
-        // The private scalar is bits/8 bytes, or one more when mpint needs a
-        // leading zero to keep the value positive.
+        // The private scalar is a minimal mpint: bits/8 bytes, one more when a
+        // leading zero is needed to keep the value positive, and one fewer when
+        // the top byte is zero (about one key in 256, which used to fail here).
         const scalar = priv.string().length
-        expect(scalar).toBeGreaterThanOrEqual(EXPECTED[algorithm].bits / 8)
+        expect(scalar).toBeGreaterThanOrEqual(EXPECTED[algorithm].bits / 8 - 1)
         expect(scalar).toBeLessThanOrEqual(EXPECTED[algorithm].bits / 8 + 1)
       } else {
         for (let i = 0; i < 6; i += 1) expect(priv.string().length).toBeGreaterThan(0)
