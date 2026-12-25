@@ -84,10 +84,10 @@ const tool: Tool = {
     }
 
     /** An empty native date field cannot be typed into, so name the field. */
-    function parseField(input: HTMLInputElement, label: string): Date {
+    function parseField(input: HTMLInputElement, message: string): Date {
       if (!input.value.trim()) {
         input.setAttribute('aria-invalid', 'true')
-        throw new DateError(`Choose a ${label}.`)
+        throw new DateError(message)
       }
       try {
         return parseDate(input.value)
@@ -112,8 +112,8 @@ const tool: Tool = {
       let from: Date
       let to: Date
       try {
-        from = parseField(start, 'start date')
-        to = parseField(end, 'end date')
+        from = parseField(start, 'Choose a start date.')
+        to = parseField(end, 'Choose an end date.')
       } catch (err) {
         added.setValue('—')
         added.setMeta('')
@@ -240,7 +240,6 @@ const tool: Tool = {
       note('All arithmetic is done in UTC so the answer is the same in every timezone. Month addition clamps to the last day, so 31 January plus one month is 28 or 29 February.'),
       status,
     )
-    layout.classList.add('ts-date-math')
     root.append(layout)
 
     run()

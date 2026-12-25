@@ -10,7 +10,3 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-
-/* "4 y 2 m 5 d" and an ISO duration are short, but a copy row is a flex line:
-   let the value wrap rather than push the panel past 360px. */
-.ts-date-math .ts-k-kv__value { overflow-wrap: anywhere; }
