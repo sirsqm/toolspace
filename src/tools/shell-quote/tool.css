@@ -1,0 +1,48 @@
+/* Screen-reader-only status line; the panels carry the same answer on screen. */
+.ts-shell-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The result panels are hidden until there is a word to show. The kit puts
+   `display: grid` on the stats and `display: flex` on the layout, which beats
+   the UA `[hidden]` rule, so restate it next to the class. */
+.ts-shell-block[hidden] { display: none !important; }
+
+.ts-shell-firstrun { margin: 0; }
+
+/* Two columns of monospace per word: what was typed, and its quoted form. The
+   label rule in the kit uppercases kv labels, which would mangle a word, so
+   these rows carry their own small styles instead. */
+.ts-shell-word {
+  grid-template-columns: 2.6rem minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: start;
+}
+.ts-shell-word__index { color: var(--faint); font-size: var(--text-xs); padding-top: 2px; }
+.ts-shell-word__plain,
+.ts-shell-word__quoted { overflow-wrap: anywhere; font-size: var(--text-base); }
+.ts-shell-word__quoted { color: var(--accent-strong); }
+
+/* A huge paste makes very long words; keep the row inside the panel. */
+.ts-shell-block .ts-k-out__body,
+.ts-shell-block .ts-k-stat__value { overflow-wrap: anywhere; }
+.ts-shell-block .ts-k-out__meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The syntax list is prose, not a value to copy. */
+.ts-shell-syntax { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ts-shell-syntax[hidden] { display: none; }
+.ts-shell-syntax__row { display: grid; gap: 2px; border-left: 2px solid var(--border); padding-left: 10px; }
+.ts-shell-syntax__text { font-family: var(--mono); font-size: var(--text-base); overflow-wrap: anywhere; }
+.ts-shell-syntax__note { color: var(--muted); font-size: var(--text-sm); }
+
+@media (max-width: 640px) {
+  .ts-shell-word { grid-template-columns: 2.6rem minmax(0, 1fr) auto; }
+  .ts-shell-word__quoted { grid-column: 2 / -1; grid-row: 2; }
+}
