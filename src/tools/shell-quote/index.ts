@@ -1,4 +1,6 @@
 import {
+  actions,
+  button,
   copyButton,
   chips,
   field,
@@ -29,9 +31,9 @@ const EXAMPLES: { label: string; value: string; title: string }[] = [
 const ROW_LIMIT = 200
 
 const STYLE_LABELS: Record<QuoteStyle, string> = {
-  single: 'Single-quoted command',
-  double: 'Double-quoted command',
-  escape: 'Backslash-escaped command',
+  single: 'Single-quoted',
+  double: 'Double-quoted',
+  escape: 'Backslash-escaped',
 }
 
 const tool: Tool = {
@@ -93,6 +95,16 @@ const tool: Tool = {
     const syntaxPanel = panel({ title: 'Shell syntax kept as text', icon: 'info' }, syntaxList, syntaxEmpty)
     syntaxPanel.classList.add('ts-shell-block')
 
+    const clear = button('Clear', {
+      icon: 'eraser',
+      variant: 'ghost',
+      onClick: () => {
+        input.value = ''
+        run()
+        input.focus()
+      },
+    })
+
     const firstRun = note(
       'Paste a command line above, or pick an example. It is split into words the way a shell does, and each word is quoted so it survives.',
     )
@@ -121,7 +133,12 @@ const tool: Tool = {
         { class: 'ts-k-kv ts-shell-word' },
         el('span', { class: 'ts-shell-word__index' }, `#${index + 1}`),
         el('span', { class: 'ts-shell-word__plain ts-k-mono' }, word === '' ? '(empty)' : word),
-        el('span', { class: 'ts-shell-word__quoted ts-k-mono' }, quoted),
+        el(
+          'span',
+          { class: 'ts-shell-word__quoted ts-k-mono' },
+          el('span', { class: 'ts-shell-word__arrow', 'aria-hidden': 'true' }, '→ '),
+          quoted,
+        ),
         copy,
       )
     }
@@ -182,7 +199,7 @@ const tool: Tool = {
 
       figures.replaceChildren(
         stat({ label: 'Words', value: String(result.words.length) }),
-        stat({ label: 'Need quoting', value: String(result.unsafe.length), hint: 'Left bare would change meaning' }),
+        stat({ label: 'Need quoting', value: String(result.unsafe.length), hint: 'Would split or expand if bare' }),
         stat({ label: 'Longest word', value: `${result.longest} chars` }),
         stat({
           label: 'Round trip',
@@ -208,7 +225,7 @@ const tool: Tool = {
         { wide: true },
         panel(
           { title: 'Your command', icon: 'code' },
-          field(input, { label: 'Command line', forId: input.id }),
+          actions(field(input, { label: 'Command line', forId: input.id, grow: true }), clear),
           hint,
           chips(
             EXAMPLES.map((example) => ({

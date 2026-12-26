@@ -22,9 +22,9 @@ export class ShellError extends Error {
 export type QuoteStyle = 'single' | 'double' | 'escape'
 
 export const QUOTE_STYLES: { value: QuoteStyle; label: string; hint: string }[] = [
-  { value: 'single', label: 'Single quotes', hint: "'…'" },
-  { value: 'double', label: 'Double quotes', hint: '"…"' },
-  { value: 'escape', label: 'Backslashes', hint: '\\…' },
+  { value: 'single', label: 'Single quotes', hint: "'x'" },
+  { value: 'double', label: 'Double quotes', hint: '"x"' },
+  { value: 'escape', label: 'Backslashes', hint: '\\x' },
 ]
 
 /** Characters that never need quoting on their own. */

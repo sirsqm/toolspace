@@ -29,11 +29,20 @@
 .ts-shell-word__plain,
 .ts-shell-word__quoted { overflow-wrap: anywhere; font-size: var(--text-base); }
 .ts-shell-word__quoted { color: var(--accent-strong); }
+/* The arrow only appears when the quoted form is stacked under the word. */
+.ts-shell-word__arrow { display: none; color: var(--faint); }
 
 /* A huge paste makes very long words; keep the row inside the panel. */
 .ts-shell-block .ts-k-out__body,
 .ts-shell-block .ts-k-stat__value { overflow-wrap: anywhere; }
 .ts-shell-block .ts-k-out__meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* At 360px the label and the word count cannot share one line without
+   ellipsizing a two-word count; let the head wrap instead. */
+@media (max-width: 640px) {
+  .ts-shell-block .ts-k-out__head { flex-wrap: wrap; row-gap: 2px; }
+  .ts-shell-block .ts-k-out__meta { white-space: normal; overflow: visible; }
+}
 
 /* The syntax list is prose, not a value to copy. */
 .ts-shell-syntax { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -45,4 +54,5 @@
 @media (max-width: 640px) {
   .ts-shell-word { grid-template-columns: 2.6rem minmax(0, 1fr) auto; }
   .ts-shell-word__quoted { grid-column: 2 / -1; grid-row: 2; }
+  .ts-shell-word__arrow { display: inline; }
 }
