@@ -1,6 +1,9 @@
 import {
   actions,
   button,
+  copyButton,
+  field,
+  note,
   panel,
   stat,
   stats,
@@ -9,11 +12,13 @@ import {
 } from '../../core/components'
 import { el } from '../../core/dom'
 import type { Tool } from '../../core/types'
-import { analyzeText, readingEaseLabel } from './stats'
+import { analyzeText, gradeLabel, readingEaseLabel, type TextStats } from './stats'
 
 const SAMPLE =
   'The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs — ' +
   'a sample long enough to move every reading score.'
+
+const EMPTY: TextStats = analyzeText('')
 
 function formatDuration(seconds: number): string {
   if (seconds <= 0) return '0s'
@@ -29,6 +34,31 @@ function easeTone(score: number): 'ok' | 'warn' | 'danger' {
   return 'danger'
 }
 
+function summaryText(result: TextStats): string {
+  const lines = [
+    `Words: ${result.words}`,
+    `Characters: ${result.characters} (${result.charactersNoSpaces} without spaces)`,
+    `Sentences: ${result.sentences}`,
+    `Paragraphs: ${result.paragraphs}`,
+    `Lines: ${result.lines}`,
+    `Unique words: ${result.uniqueWords}`,
+    `Average word length: ${result.averageWordLength.toFixed(1)}`,
+    `Syllables: ${result.syllables}`,
+    `Reading time: ${formatDuration(result.readingSeconds)}`,
+    `Speaking time: ${formatDuration(result.speakingSeconds)}`,
+  ]
+  if (result.readabilityAvailable) {
+    lines.push(
+      `Flesch reading ease: ${result.fleschReadingEase.toFixed(1)} (${readingEaseLabel(result.fleschReadingEase)})`,
+      `Flesch–Kincaid grade: ${result.fleschKincaidGrade.toFixed(1)} (${gradeLabel(result.fleschKincaidGrade)})`,
+      `Gunning Fog index: ${result.gunningFog.toFixed(1)}`,
+    )
+  } else {
+    lines.push('Readability: not scored (text is not mostly Latin-script prose)')
+  }
+  return lines.join('\n')
+}
+
 const tool: Tool = {
   slug: 'text-stats',
   name: 'Text Statistics & Readability',
@@ -36,17 +66,37 @@ const tool: Tool = {
   category: 'Text',
   keywords: ['word count', 'character count', 'readability', 'flesch', 'gunning fog', 'reading time'],
   render(root) {
+    const inputId = 'ts-text-stats-input'
     const input = textarea({
-      rows: 8,
-      placeholder: 'Paste text to analyse…',
+      rows: 9,
+      placeholder: 'Paste or type text to measure…',
       mono: false,
       onInput: () => update(),
     })
+    input.id = inputId
+
+    const emptyHint = note('Paste or type text above. Every count below updates as you type.', 'neutral')
+    emptyHint.id = 'ts-text-stats-empty'
 
     const figures = stats()
-    const readability = el('div', { class: 'ts-read-grid' })
+    figures.classList.add('ts-stats-figures')
+    figures.setAttribute('aria-live', 'polite')
+    figures.setAttribute('aria-atomic', 'false')
+    figures.hidden = true
 
-    function score(label: string, value: string, hint: string, tone: 'ok' | 'warn' | 'danger') {
+    const copyRow = actions(copyButton(() => summaryText(latest), { label: 'Copy summary', size: 'sm' }))
+    copyRow.classList.add('ts-stats-actions')
+    copyRow.hidden = true
+
+    const readability = el('div', {
+      class: 'ts-read-grid',
+      'aria-live': 'polite',
+      'aria-atomic': 'true',
+    })
+
+    let latest: TextStats = EMPTY
+
+    function score(label: string, value: string, hint: string, tone: 'ok' | 'warn' | 'danger' | 'neutral') {
       return el(
         'div',
         { class: `ts-read ts-read--${tone}` },
@@ -58,18 +108,57 @@ const tool: Tool = {
 
     function update() {
       const result = analyzeText(input.value)
+      latest = result
+      const empty = result.characters === 0
+
+      emptyHint.hidden = !empty
+      figures.hidden = empty
+      copyRow.hidden = empty
+
+      if (empty) {
+        figures.replaceChildren()
+        readability.replaceChildren(
+          note('Readability scores appear once there is text to read.', 'neutral'),
+        )
+        return
+      }
+
       figures.replaceChildren(
         stat({ label: 'Words', value: String(result.words) }),
-        stat({ label: 'Characters', value: String(result.characters), hint: `${result.charactersNoSpaces} without spaces` }),
-        stat({ label: 'Sentences', value: String(result.sentences) }),
+        stat({
+          label: 'Characters',
+          value: String(result.characters),
+          hint: `${result.charactersNoSpaces} without spaces`,
+        }),
+        stat({
+          label: 'Sentences',
+          value: String(result.sentences),
+          hint: `${(result.words / Math.max(1, result.sentences)).toFixed(1)} words each`,
+        }),
         stat({ label: 'Paragraphs', value: String(result.paragraphs) }),
-        stat({ label: 'Unique words', value: String(result.uniqueWords) }),
         stat({ label: 'Lines', value: String(result.lines) }),
+        stat({
+          label: 'Unique words',
+          value: String(result.uniqueWords),
+          hint: result.words ? `${Math.round((result.uniqueWords / result.words) * 100)}% of words` : undefined,
+        }),
         stat({ label: 'Avg word length', value: result.averageWordLength.toFixed(1) }),
         stat({ label: 'Longest word', value: result.longestWord || '—' }),
+        stat({ label: 'Syllables', value: String(result.syllables) }),
         stat({ label: 'Reading time', value: formatDuration(result.readingSeconds) }),
         stat({ label: 'Speaking time', value: formatDuration(result.speakingSeconds) }),
       )
+
+      if (!result.readabilityAvailable) {
+        readability.replaceChildren(
+          note(
+            'These scores count English syllables, so they only mean something for Latin-script text. This text is mostly another script or digits, so no score is shown rather than a misleading one.',
+            'warn',
+          ),
+        )
+        return
+      }
+
       readability.replaceChildren(
         score(
           'Flesch reading ease',
@@ -77,8 +166,18 @@ const tool: Tool = {
           readingEaseLabel(result.fleschReadingEase),
           easeTone(result.fleschReadingEase),
         ),
-        score('Flesch–Kincaid grade', result.fleschKincaidGrade.toFixed(1), 'US school grade level', 'ok'),
-        score('Gunning Fog index', result.gunningFog.toFixed(1), 'Years of formal education', 'ok'),
+        score(
+          'Flesch–Kincaid grade',
+          result.fleschKincaidGrade.toFixed(1),
+          gradeLabel(result.fleschKincaidGrade),
+          'neutral',
+        ),
+        score(
+          'Gunning Fog index',
+          result.gunningFog.toFixed(1),
+          `${result.complexWords} of ${result.words} words have 3+ syllables`,
+          'neutral',
+        ),
       )
     }
 
@@ -87,7 +186,11 @@ const tool: Tool = {
         { wide: true },
         panel(
           { title: 'Text', icon: 'text' },
-          input,
+          field(input, {
+            label: 'Text to analyse',
+            forId: inputId,
+            hint: 'Counts update as you type. Long pastes are fine.',
+          }),
           actions(
             button('Load sample', {
               icon: 'refresh',
@@ -101,13 +204,14 @@ const tool: Tool = {
               onClick: () => {
                 input.value = ''
                 update()
+                input.focus()
               },
             }),
           ),
         ),
-        panel({ title: 'Counts', icon: 'hash' }, figures),
+        panel({ title: 'Counts', icon: 'hash' }, emptyHint, figures, copyRow),
         panel({ title: 'Readability', icon: 'eye' }, readability),
-              ),
+      ),
     )
 
     input.value = SAMPLE

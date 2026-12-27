@@ -10,37 +10,113 @@ export interface TextStats {
   uniqueWords: number
   /** Average word length in characters. */
   averageWordLength: number
+  /** Total syllables across every word. */
+  syllables: number
+  /** Words with three or more syllables — Gunning Fog's "complex" words. */
+  complexWords: number
   readingSeconds: number
   speakingSeconds: number
   fleschReadingEase: number
   fleschKincaidGrade: number
   gunningFog: number
   longestWord: string
+  /**
+   * False when the text is not mostly Latin-script prose. The Flesch and
+   * Gunning Fog formulas count English syllables, so on Cyrillic, CJK or
+   * digit-only text they return a confident but meaningless score; callers
+   * should hide those numbers rather than present them.
+   */
+  readabilityAvailable: boolean
 }
+
+/** A word starts and ends on a letter or digit, so a lone dash or quote is not one. */
+const WORD_PATTERN = /[\p{L}\p{N}](?:[\p{L}\p{N}'’-]*[\p{L}\p{N}])?/gu
 
 /** Split into words, ignoring punctuation. */
 export function countWords(text: string): string[] {
-  return text.match(/[\p{L}\p{N}''-]+/gu) ?? []
+  return text.match(WORD_PATTERN) ?? []
+}
+
+const TERMINATOR = /[.!?…]/
+const CLOSING_MARK = /["'”’)\]]/
+
+/** "J. Smith": a single capital followed by a full stop is an initial, not a sentence end. */
+function isLoneInitial(text: string, index: number): boolean {
+  if (!/[A-Z]/.test(text[index] ?? '')) return false
+  const before = text[index - 1]
+  if (before !== undefined && !/\s/.test(before)) return false
+  let next = index + 1
+  // Step over the full stop itself and any spaces before the next word.
+  while (next < text.length && (TERMINATOR.test(text[next]) || /\s/.test(text[next]))) next++
+  return next < text.length && /[\p{Lu}\p{N}]/u.test(text[next])
 }
 
 export function countSentences(text: string): number {
-  const matches = text.match(/[^.!?…]+[.!?…]+/g)
   const trimmed = text.trim()
-  if (!matches) return trimmed.length ? 1 : 0
-  // Trailing text with no terminator still counts as a sentence.
-  const consumed = matches.join('').trim()
-  return consumed.length < trimmed.length ? matches.length + 1 : matches.length
+  if (!trimmed) return 0
+  let count = 0
+  let hasContent = false
+  let index = 0
+  while (index < trimmed.length) {
+    const ch = trimmed[index]
+    if (TERMINATOR.test(ch)) {
+      const prev = trimmed[index - 1] ?? ''
+      const next = trimmed[index + 1] ?? ''
+      // A full stop between digits is a decimal point ("3.14"), not an ending.
+      if (ch === '.' && /\d/.test(prev) && /\d/.test(next)) {
+        hasContent = true
+        index++
+        continue
+      }
+      if (ch === '.' && isLoneInitial(trimmed, index - 1)) {
+        hasContent = true
+        index++
+        continue
+      }
+      // "Really?!" and "Wait..." are one ending; trailing closing quotes stay with it.
+      while (index < trimmed.length && (TERMINATOR.test(trimmed[index]) || CLOSING_MARK.test(trimmed[index]))) {
+        index++
+      }
+      count++
+      hasContent = false
+      continue
+    }
+    if (!/\s/.test(ch)) hasContent = true
+    index++
+  }
+  if (hasContent) count++
+  return count
 }
 
-function countSyllables(word: string): number {
-  const w = word.toLowerCase().replace(/[^a-z]/g, '')
+/** Lower-case Latin letters of a word, with accents folded off ("café" → "cafe"). */
+function latinLetters(word: string): string {
+  return word
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '')
+}
+
+/** Rough English syllable count. Heuristic, but stable and testable. */
+export function countSyllables(word: string): number {
+  const w = latinLetters(word)
   if (!w) return 0
   if (w.length <= 3) return 1
-  const cleaned = w
-    .replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '')
-    .replace(/^y/, '')
+  const cleaned = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '')
   const groups = cleaned.match(/[aeiouy]{1,2}/g)
   return Math.max(1, groups ? groups.length : 1)
+}
+
+/** How much of the text's letters are Latin-script — the formulas assume it. */
+function latinLetterShare(text: string): { letters: number; latin: number } {
+  let letters = 0
+  let latin = 0
+  for (const ch of text) {
+    if (!/\p{L}/u.test(ch)) continue
+    letters++
+    if (/\p{Script=Latin}/u.test(ch)) latin++
+  }
+  return { letters, latin }
 }
 
 export function analyzeText(text: string): TextStats {
@@ -55,12 +131,17 @@ export function analyzeText(text: string): TextStats {
   const safeSentences = Math.max(1, sentences)
   const syllablesPerWord = totalSyllables / safeWords
   const wordsPerSentence = wordCount / safeSentences
+  const { letters, latin } = latinLetterShare(text)
+  const readabilityAvailable = letters > 0 && latin / letters >= 0.6
 
-  const fleschReadingEase = 206.835 - 1.015 * wordsPerSentence - 84.6 * syllablesPerWord
-  const fleschKincaidGrade = 0.39 * wordsPerSentence + 11.8 * syllablesPerWord - 15.59
-  // Gunning Fog: complex words are those with 3+ syllables.
+  const fleschReadingEase = readabilityAvailable
+    ? 206.835 - 1.015 * wordsPerSentence - 84.6 * syllablesPerWord
+    : 0
+  const fleschKincaidGrade = readabilityAvailable
+    ? 0.39 * wordsPerSentence + 11.8 * syllablesPerWord - 15.59
+    : 0
   const complexWords = words.filter((w) => countSyllables(w) >= 3).length
-  const gunningFog = 0.4 * (wordsPerSentence + 100 * (complexWords / safeWords))
+  const gunningFog = readabilityAvailable ? 0.4 * (wordsPerSentence + 100 * (complexWords / safeWords)) : 0
 
   const longest = words.reduce((longest, w) => (w.length > longest.length ? w : longest), '')
 
@@ -70,15 +151,18 @@ export function analyzeText(text: string): TextStats {
     words: wordCount,
     sentences,
     paragraphs,
-    lines: text.split('\n').length,
+    lines: text.length === 0 ? 0 : text.split('\n').length,
     uniqueWords: new Set(lower).size,
     averageWordLength: wordCount ? words.reduce((sum, w) => sum + w.length, 0) / wordCount : 0,
+    syllables: totalSyllables,
+    complexWords,
     readingSeconds: Math.round((wordCount / 225) * 60),
     speakingSeconds: Math.round((wordCount / 140) * 60),
-    fleschReadingEase: wordCount ? fleschReadingEase : 0,
-    fleschKincaidGrade: wordCount ? fleschKincaidGrade : 0,
-    gunningFog: wordCount ? gunningFog : 0,
+    fleschReadingEase,
+    fleschKincaidGrade,
+    gunningFog,
     longestWord: longest,
+    readabilityAvailable,
   }
 }
 
@@ -91,4 +175,14 @@ export function readingEaseLabel(score: number): string {
   if (score >= 50) return 'fairly hard (10th–12th)'
   if (score >= 30) return 'hard (college)'
   return 'very hard (college graduate)'
+}
+
+/** Short verdict for a Flesch–Kincaid grade: what school year it reads like. */
+export function gradeLabel(grade: number): string {
+  if (grade <= 1) return 'first grade or below'
+  if (grade <= 5) return 'primary school'
+  if (grade <= 8) return 'middle school'
+  if (grade <= 12) return 'high school'
+  if (grade <= 16) return 'college'
+  return 'college graduate'
 }

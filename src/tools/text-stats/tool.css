@@ -15,10 +15,12 @@
   border-left: 3px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--bg-input);
+  min-width: 0;
 }
 .ts-read--ok { border-left-color: var(--ok); }
 .ts-read--warn { border-left-color: var(--warn); }
 .ts-read--danger { border-left-color: var(--danger); }
+.ts-read--neutral { border-left-color: var(--border-strong); }
 
 .ts-read__label {
   font-size: 10.5px;
@@ -27,5 +29,21 @@
   color: var(--faint);
   font-family: var(--mono);
 }
-.ts-read__value { font-size: 22px; font-weight: 600; letter-spacing: -0.015em; }
-.ts-read__hint { font-size: 12px; color: var(--muted); }
+.ts-read__value {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.ts-read__hint { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+
+/* The class rules below set display, so `hidden` needs restating next to
+   them or the empty state never actually hides (see AGENTS.md). */
+.ts-stats-figures[hidden] { display: none; }
+.ts-stats-actions[hidden] { display: none; }
+
+/* A single pasted word — often a URL — must wrap instead of forcing the panel
+   wider than a 360px screen. */
+.ts-stats-figures .ts-k-stat__value {
+  overflow-wrap: anywhere;
+}
