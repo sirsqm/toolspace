@@ -172,3 +172,33 @@ describe('gradeLabel', () => {
     expect(gradeLabel(20)).toBe('college graduate')
   })
 })
+
+describe('countSentences abbreviations', () => {
+  it('does not end a sentence after a title', () => {
+    expect(countSentences('Dr. Smith arrived. He smiled.')).toBe(2)
+  })
+
+  it('handles dotted abbreviations like e.g. and U.S.', () => {
+    expect(countSentences('Use e.g. this example. It works.')).toBe(2)
+    expect(countSentences('The U.S. team won. Great.')).toBe(2)
+    expect(countSentences('Meet at 10 a.m. tomorrow.')).toBe(1)
+  })
+
+  it('still ends a sentence at etc.', () => {
+    expect(countSentences('Bring pens, etc. Then leave.')).toBe(2)
+  })
+})
+
+describe('analyzeText unicode accounting', () => {
+  it('reports UTF-16 characters and code points separately', () => {
+    const stats = analyzeText('Hi 👋')
+    expect(stats.characters).toBe(5)
+    expect(stats.codePoints).toBe(4)
+    expect(stats.words).toBe(1)
+  })
+
+  it('keeps the two counts equal for plain text', () => {
+    const stats = analyzeText('plain ascii')
+    expect(stats.codePoints).toBe(stats.characters)
+  })
+})

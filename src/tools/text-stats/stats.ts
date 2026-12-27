@@ -3,6 +3,11 @@
 export interface TextStats {
   characters: number
   charactersNoSpaces: number
+  /**
+   * Unicode code points. Differs from `characters` (UTF-16 code units) when
+   * the text holds emoji or other astral characters, which count twice there.
+   */
+  codePoints: number
   words: number
   sentences: number
   paragraphs: number
@@ -51,6 +56,26 @@ function isLoneInitial(text: string, index: number): boolean {
   return next < text.length && /[\p{Lu}\p{N}]/u.test(text[next])
 }
 
+/** Lower-case word (letters and dots only) that ends at the full stop. */
+function tokenBefore(text: string, dotIndex: number): string {
+  let start = dotIndex
+  while (start > 0 && /[A-Za-z.]/.test(text[start - 1])) start--
+  return text.slice(start, dotIndex).toLowerCase()
+}
+
+/** Titles whose full stop never ends a sentence. "etc." is deliberately absent. */
+const ABBREVIATIONS = new Set(['mr', 'mrs', 'ms', 'dr', 'prof', 'sr', 'jr', 'st', 'vs', 'fig'])
+
+function isAbbreviation(text: string, dotIndex: number): boolean {
+  const token = tokenBefore(text, dotIndex)
+  if (token && ABBREVIATIONS.has(token)) return true
+  // Initialisms: "U.S", "a.m" — every dotted segment is short.
+  if (token.includes('.') && token.split('.').every((part) => part.length <= 2)) return true
+  // The first stop of a dotted abbreviation: "e.g." / "i.e." / "a.m.".
+  const next = text[dotIndex + 1] ?? ''
+  return /[A-Za-z]/.test(next) && text[dotIndex + 2] === '.'
+}
+
 export function countSentences(text: string): number {
   const trimmed = text.trim()
   if (!trimmed) return 0
@@ -69,6 +94,11 @@ export function countSentences(text: string): number {
         continue
       }
       if (ch === '.' && isLoneInitial(trimmed, index - 1)) {
+        hasContent = true
+        index++
+        continue
+      }
+      if (ch === '.' && isAbbreviation(trimmed, index)) {
         hasContent = true
         index++
         continue
@@ -109,13 +139,9 @@ export function countSyllables(word: string): number {
 
 /** How much of the text's letters are Latin-script — the formulas assume it. */
 function latinLetterShare(text: string): { letters: number; latin: number } {
-  let letters = 0
-  let latin = 0
-  for (const ch of text) {
-    if (!/\p{L}/u.test(ch)) continue
-    letters++
-    if (/\p{Script=Latin}/u.test(ch)) latin++
-  }
+  // Two regex scans beat a per-character loop with a property test each.
+  const letters = text.match(/\p{L}/gu)?.length ?? 0
+  const latin = text.match(/\p{Script=Latin}/gu)?.length ?? 0
   return { letters, latin }
 }
 
@@ -124,7 +150,8 @@ export function analyzeText(text: string): TextStats {
   const sentences = countSentences(text)
   const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim().length > 0).length
   const lower = words.map((w) => w.toLowerCase())
-  const totalSyllables = words.reduce((sum, w) => sum + countSyllables(w), 0)
+  const syllableCounts = words.map((w) => countSyllables(w))
+  const totalSyllables = syllableCounts.reduce((sum, n) => sum + n, 0)
   const wordCount = words.length
 
   const safeWords = Math.max(1, wordCount)
@@ -140,7 +167,7 @@ export function analyzeText(text: string): TextStats {
   const fleschKincaidGrade = readabilityAvailable
     ? 0.39 * wordsPerSentence + 11.8 * syllablesPerWord - 15.59
     : 0
-  const complexWords = words.filter((w) => countSyllables(w) >= 3).length
+  const complexWords = syllableCounts.filter((n) => n >= 3).length
   const gunningFog = readabilityAvailable ? 0.4 * (wordsPerSentence + 100 * (complexWords / safeWords)) : 0
 
   const longest = words.reduce((longest, w) => (w.length > longest.length ? w : longest), '')
@@ -148,6 +175,7 @@ export function analyzeText(text: string): TextStats {
   return {
     characters: text.length,
     charactersNoSpaces: text.replace(/\s/g, '').length,
+    codePoints: [...text].length,
     words: wordCount,
     sentences,
     paragraphs,

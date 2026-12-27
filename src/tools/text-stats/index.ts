@@ -67,11 +67,13 @@ const tool: Tool = {
   keywords: ['word count', 'character count', 'readability', 'flesch', 'gunning fog', 'reading time'],
   render(root) {
     const inputId = 'ts-text-stats-input'
+    let pending: ReturnType<typeof setTimeout> | undefined
     const input = textarea({
       rows: 9,
       placeholder: 'Paste or type text to measure…',
       mono: false,
-      onInput: () => update(),
+      // Coalesce keystrokes so a very large paste never blocks typing.
+      onInput: () => scheduleUpdate(),
     })
     input.id = inputId
 
@@ -106,6 +108,22 @@ const tool: Tool = {
       )
     }
 
+    function scheduleUpdate() {
+      if (pending !== undefined) return
+      pending = setTimeout(() => {
+        pending = undefined
+        update()
+      }, 120)
+    }
+
+    function updateNow() {
+      if (pending !== undefined) {
+        clearTimeout(pending)
+        pending = undefined
+      }
+      update()
+    }
+
     function update() {
       const result = analyzeText(input.value)
       latest = result
@@ -128,7 +146,10 @@ const tool: Tool = {
         stat({
           label: 'Characters',
           value: String(result.characters),
-          hint: `${result.charactersNoSpaces} without spaces`,
+          hint:
+            result.codePoints === result.characters
+              ? `${result.charactersNoSpaces} without spaces`
+              : `${result.charactersNoSpaces} without spaces · ${result.codePoints} total code points`,
         }),
         stat({
           label: 'Sentences',
@@ -196,14 +217,14 @@ const tool: Tool = {
               icon: 'refresh',
               onClick: () => {
                 input.value = SAMPLE
-                update()
+                updateNow()
               },
             }),
             button('Clear', {
               icon: 'x',
               onClick: () => {
                 input.value = ''
-                update()
+                updateNow()
                 input.focus()
               },
             }),
@@ -215,7 +236,7 @@ const tool: Tool = {
     )
 
     input.value = SAMPLE
-    update()
+    updateNow()
   },
 }
 
