@@ -27,3 +27,8 @@
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
+
+/* The button class sets its own display, which beats the UA [hidden] rule. */
+.ts-cu-copyall[hidden] {
+  display: none;
+}

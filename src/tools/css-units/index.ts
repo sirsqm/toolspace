@@ -17,6 +17,9 @@ import { el } from '../../core/dom'
 import type { Tool } from '../../core/types'
 import { buildClamp, clampAt, convertAll, UNITS, type LengthUnit } from './units'
 
+/** Empty inputs become NaN so the logic module can report them, not 0. */
+const num = (input: HTMLInputElement): number => (input.value.trim() === '' ? Number.NaN : Number(input.value))
+
 const tool: Tool = {
   slug: 'css-units',
   name: 'CSS Unit Converter & clamp()',
@@ -54,6 +57,7 @@ const tool: Tool = {
 
     let lastRows: string[] = []
     const copyAll = button('Copy all', { icon: 'copy', size: 'sm', variant: 'ghost' })
+    copyAll.classList.add('ts-cu-copyall')
     copyAll.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(lastRows.join('\n'))
@@ -66,7 +70,7 @@ const tool: Tool = {
       rows.replaceChildren()
       lastRows = []
       try {
-        const result = convertAll(Number(valueInput.value), unitInput.value as LengthUnit, Number(rootInput.value) || 16)
+        const result = convertAll(num(valueInput), unitInput.value as LengthUnit, num(rootInput))
         error.hidden = true
         const text = result.map((row) => `${row.value}${row.unit}`)
         lastRows = text
@@ -101,11 +105,11 @@ const tool: Tool = {
     clampError.setAttribute('role', 'alert')
 
     const clampInput = () => ({
-      minSize: Number(clampFields.minSize.value),
-      maxSize: Number(clampFields.maxSize.value),
-      minViewport: Number(clampFields.minViewport.value),
-      maxViewport: Number(clampFields.maxViewport.value),
-      root: Number(rootInput.value) || 16,
+      minSize: num(clampFields.minSize),
+      maxSize: num(clampFields.maxSize),
+      minViewport: num(clampFields.minViewport),
+      maxViewport: num(clampFields.maxViewport),
+      root: num(rootInput),
     })
 
     const previewText = el('p', { class: 'ts-cu-preview__text' }, 'The quick brown fox jumps over the lazy dog')
