@@ -131,9 +131,12 @@ const tool: Tool = {
         const input = clampInput()
         const width = Number((viewportSlider.querySelector('input[type="range"]') as HTMLInputElement).value)
         const size = clampAt(width, input)
-        previewText.style.fontSize = `${Math.min(size, 72)}px`
-        previewInfo.textContent = `${size}px at a ${width}px viewport.`
-        preview.dataset.state = 'ok'
+        const shown = Math.min(size, 72)
+        previewText.style.fontSize = `${shown}px`
+        previewInfo.textContent =
+          shown < size
+            ? `${size}px at a ${width}px viewport; the sample is drawn at ${shown}px so it stays on the page.`
+            : `${size}px at a ${width}px viewport.`
       } catch {
         previewText.style.fontSize = ''
         previewInfo.textContent = ''
