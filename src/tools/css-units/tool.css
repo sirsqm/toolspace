@@ -1,0 +1,29 @@
+/* Live preview of the clamp() ramp at a chosen viewport width. */
+.ts-cu-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  max-width: 100%;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+  overflow: hidden;
+}
+
+.ts-cu-preview__text {
+  margin: 0;
+  max-width: 100%;
+  color: var(--fg);
+  font-family: var(--mono);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.ts-cu-preview__info {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
