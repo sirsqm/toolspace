@@ -136,7 +136,7 @@
 }
 
 .ts-proto-field--empty .ts-proto-value {
-  color: var(--faint);
+  color: var(--muted);
   font-style: italic;
 }
 
