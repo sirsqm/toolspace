@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bounds, changeKind, compareVersions, describeParts, describeRange, format, isStable, nextVersions, parse, satisfies, SemverError } from './semver'
+import { bounds, bump, changeKind, compareVersions, describeParts, describeRange, format, isStable, nextVersions, parse, satisfies, SemverError } from './semver'
 
 describe('parse', () => {
   it('parses a full version', () => {
@@ -214,5 +214,91 @@ describe('boundaries', () => {
   it('handles zero and leading zeros', () => {
     expect(parse('0.0.0')).toEqual({ major: 0, minor: 0, patch: 0, prerelease: [], build: [] })
     expect(satisfies('0.0.1', '>=0.0.0')).toBe(true)
+  })
+})
+
+describe('bump', () => {
+  it('moves one number for a stable version', () => {
+    expect(format(bump(parse('1.2.3'), 'patch'))).toBe('1.2.4')
+    expect(format(bump(parse('1.2.3'), 'minor'))).toBe('1.3.0')
+    expect(format(bump(parse('1.2.3'), 'major'))).toBe('2.0.0')
+  })
+
+  // npm's `npm version patch` on a prerelease publishes the release that was
+  // already being prepared, so 1.2.3-rc.1 becomes 1.2.3, not 1.2.4.
+  it('collapses a prerelease to its own release first', () => {
+    expect(format(bump(parse('1.2.3-rc.1'), 'patch'))).toBe('1.2.3')
+    expect(format(bump(parse('1.2.3-rc.1'), 'minor'))).toBe('1.3.0')
+    expect(format(bump(parse('1.2.3-rc.1'), 'major'))).toBe('2.0.0')
+  })
+
+  it('does not invent a bump when there is nothing left to bump', () => {
+    expect(format(bump(parse('1.0.0-rc.1'), 'patch'))).toBe('1.0.0')
+    expect(format(bump(parse('1.0.0-rc.1'), 'minor'))).toBe('1.0.0')
+    expect(format(bump(parse('1.0.0-rc.1'), 'major'))).toBe('1.0.0')
+    expect(format(bump(parse('1.2.0-beta'), 'minor'))).toBe('1.2.0')
+  })
+
+  it('drops build metadata', () => {
+    expect(format(bump(parse('1.2.3+build.9'), 'patch'))).toBe('1.2.4')
+    expect(format(bump(parse('1.2.3-rc.1+build.9'), 'patch'))).toBe('1.2.3')
+  })
+})
+
+describe('nextVersions hints', () => {
+  it('names the prerelease release honestly instead of claiming a breaking change', () => {
+    const rows = nextVersions(parse('1.0.0-rc.1'))
+    expect(rows.map((row) => row.version)).toEqual(['1.0.0', '1.0.0', '1.0.0'])
+    expect(rows.every((row) => row.hint === 'the release of this prerelease')).toBe(true)
+  })
+
+  it('keeps the usual hints for a stable version', () => {
+    const rows = nextVersions(parse('1.2.3'))
+    expect(rows.map((row) => row.hint)).toEqual([
+      'backwards-compatible fix',
+      'backwards-compatible addition',
+      'breaking change',
+    ])
+  })
+})
+
+describe('bounds strictness', () => {
+  it('marks an exclusive lower bound', () => {
+    expect(bounds('>1.0.0')).toMatchObject({ min: '1.0.0', minStrict: true })
+    expect(bounds('>=1.0.0')).toMatchObject({ min: '1.0.0', minStrict: false })
+    expect(bounds('>1.0.0 <2.0.0')).toMatchObject({ min: '1.0.0', minStrict: true, max: '2.0.0', maxStrict: true })
+  })
+
+  it('keeps the tighter of two lower bounds with its own strictness', () => {
+    expect(bounds('>=1.0.0 >1.5.0')).toMatchObject({ min: '1.5.0', minStrict: true })
+    expect(bounds('>1.0.0 >=1.5.0')).toMatchObject({ min: '1.5.0', minStrict: false })
+  })
+
+  it('reports an exact version as both ends', () => {
+    expect(bounds('1.2.3')).toMatchObject({ min: '1.2.3', max: '1.2.3', minStrict: false, maxStrict: false })
+  })
+
+  it('reports an open-ended lower limit without an upper one', () => {
+    expect(bounds('>=1.0.0')).toMatchObject({ min: '1.0.0', max: null })
+  })
+})
+
+describe('malformed prerelease and build parts', () => {
+  it('refuses empty identifiers instead of guessing', () => {
+    expect(() => parse('1.0.0-alpha..1')).toThrow(/empty prerelease part/)
+    expect(() => parse('1.0.0+build.')).toThrow(/empty build part/)
+    expect(() => satisfies('1.0.0-alpha..1', '^1.0.0')).toThrow(SemverError)
+  })
+
+  it('still accepts a single identifier', () => {
+    expect(parse('1.0.0-alpha').prerelease).toEqual(['alpha'])
+    expect(parse('1.0.0+build.5').build).toEqual(['build', '5'])
+  })
+})
+
+describe('describeRange wording', () => {
+  it('does not call a comparator pair an exact version', () => {
+    expect(describeRange('>=1.0.0 <2.0.0')).toMatch(/lower and upper limits/)
+    expect(describeRange('1.2.3')).toMatch(/One exact version/)
   })
 })

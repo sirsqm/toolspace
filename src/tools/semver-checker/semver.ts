@@ -49,6 +49,16 @@ function toComponent(text: string): number {
 /** A version with zero or more numeric components filled in, for loose input. */
 const PARTIAL = /^v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?(?:-([0-9A-Za-z-.]+))?(?:\+([0-9A-Za-z-.]+))?$/
 
+/** `1.0.0-alpha..1` and `1.0.0-.` match the shape but carry an empty part. */
+function identifiers(text: string | undefined, what: string): string[] {
+  if (!text) return []
+  const parts = text.split('.')
+  if (parts.some((part) => part === '')) {
+    throw new SemverError(`"${text}" has an empty ${what} part. Separate parts with single dots.`)
+  }
+  return parts
+}
+
 export function parse(version: string): SemVer {
   const text = version.trim()
   if (text.length > MAX_LENGTH) throw new SemverError('That version is too long to read.')
@@ -58,8 +68,8 @@ export function parse(version: string): SemVer {
     major: toComponent(match[1]),
     minor: toComponent(match[2]),
     patch: toComponent(match[3]),
-    prerelease: match[4] ? match[4].split('.') : [],
-    build: match[5] ? match[5].split('.') : [],
+    prerelease: identifiers(match[4], 'prerelease'),
+    build: identifiers(match[5], 'build'),
   }
 }
 
@@ -122,13 +132,56 @@ export interface Bump {
   hint: string
 }
 
+export type Release = 'patch' | 'minor' | 'major'
+
+/**
+ * The version `npm version <release>` would produce, which is not simply "add
+ * one somewhere": a prerelease collapses to its own release first, so
+ * `1.2.3-rc.1` next patch is `1.2.3`, not `1.2.4`. Build metadata is dropped —
+ * it never survives a version command.
+ */
+export function bump(version: SemVer, release: Release): SemVer {
+  const hadPrerelease = version.prerelease.length > 0
+  const next: SemVer = {
+    major: version.major,
+    minor: version.minor,
+    patch: version.patch,
+    prerelease: [],
+    build: [],
+  }
+  if (release === 'patch') {
+    if (!hadPrerelease) next.patch += 1
+  } else if (release === 'minor') {
+    if (next.patch !== 0 || !hadPrerelease) next.minor += 1
+    next.patch = 0
+  } else {
+    if (next.minor !== 0 || next.patch !== 0 || !hadPrerelease) next.major += 1
+    next.minor = 0
+    next.patch = 0
+  }
+  return next
+}
+
 export function nextVersions(version: SemVer): Bump[] {
-  const { major, minor, patch } = version
-  return [
-    { label: 'Patch', version: `${major}.${minor}.${patch + 1}`, hint: 'backwards-compatible fix' },
-    { label: 'Minor', version: `${major}.${minor + 1}.0`, hint: 'backwards-compatible addition' },
-    { label: 'Major', version: `${major + 1}.0.0`, hint: 'breaking change' },
+  const rows: { label: string; release: Release; hint: string }[] = [
+    { label: 'Patch', release: 'patch', hint: 'backwards-compatible fix' },
+    { label: 'Minor', release: 'minor', hint: 'backwards-compatible addition' },
+    { label: 'Major', release: 'major', hint: 'breaking change' },
   ]
+  return rows.map(({ label, release, hint }) => {
+    const next = bump(version, release)
+    // A prerelease compares below its own release, so compare the numbers, not
+    // the whole version, when asking whether anything moved.
+    const moved =
+      next.major !== version.major || next.minor !== version.minor || next.patch !== version.patch
+    return {
+      label,
+      version: format(next),
+      // `1.0.0-rc.1` bumps to `1.0.0` for all three releases; saying "breaking
+      // change" there would be a lie, so name what actually happened.
+      hint: !moved ? 'the release of this prerelease' : hint,
+    }
+  })
 }
 
 /**
@@ -187,8 +240,8 @@ function parseLoose(version: string): Loose {
     major: number(match[1]),
     minor: number(match[2]),
     patch: number(match[3]),
-    prerelease: match[4] ? match[4].split('.') : [],
-    build: match[5] ? match[5].split('.') : [],
+    prerelease: identifiers(match[4], 'prerelease'),
+    build: identifiers(match[5], 'build'),
   }
 }
 
@@ -349,42 +402,71 @@ export function rangeAlternatives(range: string): string[] {
 export interface Bounds {
   /** Lowest version the range accepts, when it has a lower bound. */
   min: string | null
+  /** True when that lower bound is exclusive, e.g. `>1.0.0`. */
+  minStrict: boolean
   /** Highest version the range accepts, when it has an upper bound. */
   max: string | null
-  /** True when the range accepts every version, e.g. `*`. */
-  any: boolean
   /** True when the upper bound is exclusive, e.g. `<2.0.0`. */
   maxStrict: boolean
+  /** True when the range accepts every version, e.g. `*`. */
+  any: boolean
 }
 
 /**
  * The concrete bounds of one alternative of a range, ignoring prerelease
  * subtleties. It is the shape people want when they ask "what does `^1.2.3`
- * actually allow?".
+ * actually allow?". An exclusive bound reports the version it stops at plus a
+ * strict flag, so the UI can say "above 1.0.0" instead of pretending 1.0.0 is
+ * accepted.
  */
 export function bounds(group: string): Bounds {
   if (group.length > MAX_LENGTH) throw new SemverError('That range is too long to read.')
   const set = parseSet(group)
   let min: SemVer | null = null
+  let minStrict = false
   let max: SemVer | null = null
   let maxStrict = false
+
+  const lower = (version: SemVer, strict: boolean) => {
+    if (min === null || compare(version, min) > 0 || (compare(version, min) === 0 && strict && !minStrict)) {
+      min = version
+      minStrict = strict
+    }
+  }
+  const upper = (version: SemVer, strict: boolean) => {
+    if (max === null || compare(version, max) < 0 || (compare(version, max) === 0 && strict && !maxStrict)) {
+      max = version
+      maxStrict = strict
+    }
+  }
+
   for (const comparator of set.comparators) {
-    if (comparator === ANY) return { min: null, max: null, any: true, maxStrict: false }
-    const upper = comparator.operator === '<' || comparator.operator === '<='
-    if (upper) {
-      if (max === null || compare(comparator.version, max) < 0) {
-        max = comparator.version
-        maxStrict = comparator.operator === '<'
-      }
-    } else if (min === null || compare(comparator.version, min) > 0) {
-      min = comparator.version
+    if (comparator === ANY) return { min: null, minStrict: false, max: null, maxStrict: false, any: true }
+    switch (comparator.operator) {
+      case '<':
+        upper(comparator.version, true)
+        break
+      case '<=':
+        upper(comparator.version, false)
+        break
+      case '>':
+        lower(comparator.version, true)
+        break
+      case '>=':
+        lower(comparator.version, false)
+        break
+      default:
+        // An exact version is both ends of its own range.
+        lower(comparator.version, false)
+        upper(comparator.version, false)
     }
   }
   return {
     min: min ? format(min) : null,
+    minStrict,
     max: max ? format(max) : null,
-    any: false,
     maxStrict,
+    any: false,
   }
 }
 
@@ -397,7 +479,8 @@ export function describeRange(range: string): string {
   if (trimmed.startsWith('~')) return 'Patch-level changes to the given version only.'
   if (/\s-\s/.test(trimmed)) return 'Between two versions, inclusive.'
   if (/[xX*]/.test(trimmed)) return 'Any version matching the wildcard prefix.'
-  return 'An exact version or a comparator match.'
+  if (/[<>]/.test(trimmed)) return 'A range set by its own lower and upper limits.'
+  return 'One exact version only.'
 }
 
 /** The parts of a version, for a labelled breakdown in the UI. */

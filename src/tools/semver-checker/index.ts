@@ -28,6 +28,7 @@ import {
   rangeAlternatives,
   satisfies,
   SemverError,
+  type SemVer,
 } from './semver'
 
 const EXAMPLES: { label: string; a: string; b: string; range: string }[] = [
@@ -35,7 +36,40 @@ const EXAMPLES: { label: string; a: string; b: string; range: string }[] = [
   { label: 'prerelease', a: '2.0.0-beta.1', b: '2.0.0', range: '>=1.0.0 <2.0.0' },
   { label: 'zero major', a: '0.2.5', b: '0.3.0', range: '^0.2.3' },
   { label: 'wildcard', a: '1.9.4', b: '2.0.0', range: '1.x' },
+  { label: 'union', a: '3.1.0', b: '2.5.0', range: '^1.0.0 || ^3.0.0' },
 ]
+
+const RANGE_HELP =
+  'Ranges look like ^1.2.0, ~1.2.3, 1.x, 1.2.3 - 2.0.0, >=1.0.0 <2.0.0 or ^1.0.0 || ^3.0.0.'
+
+const VERSION_HELP = 'Versions look like 1.2.3, v2.0.1 or 1.0.0-beta.1+build.5.'
+
+function hintRow(text: string): HTMLElement {
+  return el('p', { class: 'ts-k-hint' }, text)
+}
+
+/** Read one field, naming it, so a typo in Version B never blames Version A. */
+function parseField(text: string, name: string): SemVer {
+  try {
+    return parse(text)
+  } catch (err) {
+    throw new SemverError(`${name}: ${err instanceof SemverError ? err.message : 'not a version.'}`)
+  }
+}
+
+/** One line describing what a range accepts, from its concrete bounds. */
+function spanText(group: ReturnType<typeof bounds>): string {
+  if (group.any) return 'any version'
+  if (group.min && group.max) {
+    if (group.min === group.max && !group.minStrict && !group.maxStrict) return `exactly ${group.min}`
+    const lower = `${group.minStrict ? 'above' : 'from'} ${group.min}`
+    const upper = `${group.maxStrict ? 'below' : 'up to'} ${group.max}`
+    return `${lower}, ${upper}`
+  }
+  if (group.min) return `${group.minStrict ? 'above' : "from"} ${group.min}, no upper limit`
+  if (group.max) return `${group.maxStrict ? 'below' : 'up to'} ${group.max}, no lower limit`
+  return 'no limits'
+}
 
 const tool: Tool = {
   slug: 'semver-checker',
@@ -60,10 +94,10 @@ const tool: Tool = {
     }
     rangeInput.setAttribute('aria-describedby', 'ts-semver-range-hint')
 
+    // Not a live region itself: the single `status` line below carries every
+    // outcome, so a screen reader hears each change once rather than twice.
     const error = note('', 'danger')
     error.hidden = true
-    // Announced when it appears, without pulling focus out of the field.
-    error.setAttribute('aria-live', 'polite')
 
     // The visible verdict chips are decorative; this one sentence is what a
     // screen reader hears, so a keystroke is not announced five times over.
@@ -75,6 +109,9 @@ const tool: Tool = {
     const detailRows = kvList()
     const bumpRows = kvList()
     const partsRow = stats()
+    // A pasted range can be one long token; let the row labels break rather
+    // than push the panel wider than a 360px screen.
+    for (const list of [boundsRows, detailRows, bumpRows]) list.classList.add('ts-semver-list')
 
     const clear = button('Clear', {
       icon: 'eraser',
@@ -107,8 +144,11 @@ const tool: Tool = {
         error.hidden = true
         status.textContent = ''
         verdict.replaceChildren(badge('Enter a version to begin', 'neutral'))
-        rangeWords.textContent =
-          'Versions look like 1.2.3 or 1.0.0-beta.1. Ranges look like ^1.2.0, ~1.2.3, 1.x or >=1.0.0 <2.0.0.'
+        rangeWords.textContent = `${VERSION_HELP} ${RANGE_HELP}`
+        partsRow.replaceChildren(hintRow('The major, minor and patch numbers of Version A appear here.'))
+        detailRows.replaceChildren(hintRow('Enter Version B to see which version is newer and what the change is called.'))
+        boundsRows.replaceChildren(hintRow('Add a range to see the lowest and highest versions it accepts.'))
+        bumpRows.replaceChildren(hintRow('The patch, minor and major versions to release next appear here.'))
         return
       }
 
@@ -119,26 +159,33 @@ const tool: Tool = {
         error.hidden = false
         status.textContent = 'Enter a version in the Version A field.'
         verdict.replaceChildren(badge('Version A needed', 'neutral'))
-        rangeWords.textContent =
-          'Versions look like 1.2.3 or 1.0.0-beta.1. Ranges look like ^1.2.0, ~1.2.3, 1.x or >=1.0.0 <2.0.0.'
+        rangeWords.textContent = `${VERSION_HELP} ${RANGE_HELP}`
+        detailRows.replaceChildren(hintRow('Comparison waits for Version A.'))
+        boundsRows.replaceChildren(hintRow('Range limits wait for Version A.'))
+        bumpRows.replaceChildren(hintRow('Next versions wait for Version A.'))
         return
       }
 
-      let a
-      let b
+      let a: SemVer
+      let b: SemVer | null = null
       try {
-        a = parse(aText)
-        b = bText ? parse(bText) : null
+        a = parseField(aText, 'Version A')
+        b = bText ? parseField(bText, 'Version B') : null
       } catch (err) {
-        error.textContent = err instanceof SemverError ? err.message : 'Enter versions like 1.2.3.'
+        const message = err instanceof SemverError ? err.message : 'Enter versions like 1.2.3.'
+        error.textContent = message
         error.hidden = false
-        status.textContent = 'Could not read those versions.'
+        status.textContent = message
+        verdict.replaceChildren(badge('version not understood', 'danger'))
+        rangeWords.textContent = `${VERSION_HELP} ${RANGE_HELP}`
         return
       }
       error.hidden = true
 
       partsRow.replaceChildren(...describeParts(a).map((part) => stat({ label: part.label, value: part.value })))
-      bumpRows.replaceChildren(...nextVersions(a).map((bump) => copyRow(`${bump.label} (${bump.hint})`, bump.version)))
+      bumpRows.replaceChildren(
+        ...nextVersions(a).map((row) => copyRow(`${row.label} — ${row.hint}`, row.version)),
+      )
 
       let matches = false
       let rangeFailed = false
@@ -158,25 +205,36 @@ const tool: Tool = {
         )
       } else {
         verdict.replaceChildren(badge(isStable(a) ? 'stable' : 'prerelease', isStable(a) ? 'ok' : 'warn'))
+        detailRows.replaceChildren(hintRow('Enter Version B to compare the two versions.'))
       }
 
       if (rangeText) {
+        const rows: HTMLElement[] = []
         try {
           matches = satisfies(aText, rangeText)
           rangeWords.textContent = describeRange(rangeText)
           const alternatives = rangeAlternatives(rangeText)
-          const rows: HTMLElement[] = []
           if (alternatives.length > 1) {
             for (const alternative of alternatives) {
-              rows.push(copyRow(alternative, satisfies(aText, alternative) ? 'matches' : 'does not match', { copy: false }))
+              const inside = satisfies(aText, alternative)
+              rows.push(
+                copyRow(alternative, `${inside ? 'matches' : 'does not match'} · ${spanText(bounds(alternative))}`, {
+                  copy: false,
+                }),
+              )
             }
           } else {
             const group = bounds(rangeText)
             if (group.any) {
               rows.push(copyRow('Bounds', 'any version', { copy: false }))
             } else {
-              if (group.min) rows.push(copyRow('Lowest accepted', group.min))
-              if (group.max) rows.push(copyRow(group.maxStrict ? 'Below' : 'Highest accepted', group.max, { copy: false }))
+              if (group.min) {
+                rows.push(copyRow(group.minStrict ? 'Above, not included' : 'Lowest accepted', group.min, { copy: !group.minStrict }))
+              }
+              if (group.max) {
+                rows.push(copyRow(group.maxStrict ? 'Below, not included' : 'Highest accepted', group.max, { copy: !group.maxStrict }))
+              }
+              if (!group.min && !group.max) rows.push(copyRow('Bounds', 'any version', { copy: false }))
             }
             rows.push(copyRow('This version', matches ? 'inside the range' : 'outside the range', { copy: false }))
           }
@@ -184,11 +242,16 @@ const tool: Tool = {
           verdict.append(badge(matches ? 'satisfies range' : 'outside range', matches ? 'ok' : 'danger'))
         } catch (err) {
           rangeFailed = true
-          rangeWords.textContent = err instanceof SemverError ? err.message : 'That range could not be read.'
+          const message = err instanceof SemverError ? err.message : 'That range could not be read.'
+          error.textContent = `Range to test: ${message}`
+          error.hidden = false
+          rangeWords.textContent = RANGE_HELP
+          boundsRows.replaceChildren(hintRow('No limits to show until the range can be read.'))
           verdict.append(badge('range not understood', 'danger'))
         }
       } else {
         rangeWords.textContent = 'Add a range to test it, for example ^1.2.0 or >=1.0.0 <2.0.0.'
+        boundsRows.replaceChildren(hintRow('Add a range to see the lowest and highest versions it accepts.'))
       }
 
       // One concise sentence for the whole outcome.

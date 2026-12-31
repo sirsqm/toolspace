@@ -10,3 +10,8 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Labels can be a pasted range with no spaces in it; never widen the panel. */
+.ts-semver-list .ts-k-kv__label {
+  overflow-wrap: anywhere;
+}
