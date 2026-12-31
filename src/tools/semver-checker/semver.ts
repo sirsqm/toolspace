@@ -162,13 +162,48 @@ export function bump(version: SemVer, release: Release): SemVer {
   return next
 }
 
+/** Add one to a digit string without going through a float, which rounds. */
+function incrementDigits(text: string): string {
+  const digits = text.split('')
+  let carry = 1
+  for (let i = digits.length - 1; i >= 0 && carry; i--) {
+    const next = Number(digits[i]) + carry
+    digits[i] = String(next % 10)
+    carry = next > 9 ? 1 : 0
+  }
+  if (carry) digits.unshift('1')
+  const result = digits.join('').replace(/^0+(?=\d)/, '')
+  return result || '0'
+}
+
+/**
+ * The next prerelease of the same version: `1.2.3-rc.1` → `1.2.3-rc.2`, and
+ * `1.2.3-rc` → `1.2.3-rc.0` because npm appends a zero when nothing numeric is
+ * there to increment. A stable version starts a prerelease of the next patch.
+ */
+export function nextPrerelease(version: SemVer): string {
+  const core = `${version.major}.${version.minor}.${version.patch}`
+  if (version.prerelease.length === 0) {
+    return `${version.major}.${version.minor}.${version.patch + 1}-0`
+  }
+  const parts = [...version.prerelease]
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (/^\d+$/.test(parts[i])) {
+      parts[i] = incrementDigits(parts[i])
+      return `${core}-${parts.join('.')}`
+    }
+  }
+  parts.push('0')
+  return `${core}-${parts.join('.')}`
+}
+
 export function nextVersions(version: SemVer): Bump[] {
   const rows: { label: string; release: Release; hint: string }[] = [
     { label: 'Patch', release: 'patch', hint: 'backwards-compatible fix' },
     { label: 'Minor', release: 'minor', hint: 'backwards-compatible addition' },
     { label: 'Major', release: 'major', hint: 'breaking change' },
   ]
-  return rows.map(({ label, release, hint }) => {
+  const bumps = rows.map(({ label, release, hint }) => {
     const next = bump(version, release)
     // A prerelease compares below its own release, so compare the numbers, not
     // the whole version, when asking whether anything moved.
@@ -182,6 +217,14 @@ export function nextVersions(version: SemVer): Bump[] {
       hint: !moved ? 'the release of this prerelease' : hint,
     }
   })
+  bumps.push({
+    label: 'Pre-release',
+    version: nextPrerelease(version),
+    hint: version.prerelease.length
+      ? 'next prerelease of this version'
+      : 'first prerelease of the next patch',
+  })
+  return bumps
 }
 
 /**

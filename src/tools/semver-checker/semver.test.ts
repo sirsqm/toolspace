@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bounds, bump, changeKind, compareVersions, describeParts, describeRange, format, isStable, nextVersions, parse, satisfies, SemverError } from './semver'
+import { bounds, bump, changeKind, compareVersions, describeParts, describeRange, format, isStable, nextPrerelease, nextVersions, parse, satisfies, SemverError } from './semver'
 
 describe('parse', () => {
   it('parses a full version', () => {
@@ -46,8 +46,8 @@ describe('isStable', () => {
 })
 
 describe('nextVersions', () => {
-  it('suggests the three bumps', () => {
-    expect(nextVersions(parse('1.2.3')).map((b) => b.version)).toEqual(['1.2.4', '1.3.0', '2.0.0'])
+  it('suggests the three bumps plus the next prerelease', () => {
+    expect(nextVersions(parse('1.2.3')).map((b) => b.version)).toEqual(['1.2.4', '1.3.0', '2.0.0', '1.2.4-0'])
   })
 })
 
@@ -248,8 +248,8 @@ describe('bump', () => {
 describe('nextVersions hints', () => {
   it('names the prerelease release honestly instead of claiming a breaking change', () => {
     const rows = nextVersions(parse('1.0.0-rc.1'))
-    expect(rows.map((row) => row.version)).toEqual(['1.0.0', '1.0.0', '1.0.0'])
-    expect(rows.every((row) => row.hint === 'the release of this prerelease')).toBe(true)
+    expect(rows.map((row) => row.version)).toEqual(['1.0.0', '1.0.0', '1.0.0', '1.0.0-rc.2'])
+    expect(rows.slice(0, 3).every((row) => row.hint === 'the release of this prerelease')).toBe(true)
   })
 
   it('keeps the usual hints for a stable version', () => {
@@ -258,6 +258,7 @@ describe('nextVersions hints', () => {
       'backwards-compatible fix',
       'backwards-compatible addition',
       'breaking change',
+      'first prerelease of the next patch',
     ])
   })
 })
@@ -300,5 +301,32 @@ describe('describeRange wording', () => {
   it('does not call a comparator pair an exact version', () => {
     expect(describeRange('>=1.0.0 <2.0.0')).toMatch(/lower and upper limits/)
     expect(describeRange('1.2.3')).toMatch(/One exact version/)
+  })
+})
+
+describe('nextPrerelease', () => {
+  it('increments the last numeric identifier', () => {
+    expect(nextPrerelease(parse('1.2.3-rc.1'))).toBe('1.2.3-rc.2')
+    expect(nextPrerelease(parse('1.2.3-rc.9'))).toBe('1.2.3-rc.10')
+    expect(nextPrerelease(parse('1.2.3-1.rc.4'))).toBe('1.2.3-1.rc.5')
+  })
+
+  it('appends a zero when no identifier is numeric, like npm', () => {
+    expect(nextPrerelease(parse('1.2.3-rc'))).toBe('1.2.3-rc.0')
+    expect(nextPrerelease(parse('1.2.3-alpha.beta'))).toBe('1.2.3-alpha.beta.0')
+  })
+
+  it('starts a prerelease of the next patch on a stable version', () => {
+    expect(nextPrerelease(parse('1.2.3'))).toBe('1.2.4-0')
+    expect(nextPrerelease(parse('0.0.1'))).toBe('0.0.2-0')
+  })
+
+  it('counts long numeric identifiers exactly', () => {
+    expect(nextPrerelease(parse('1.0.0-rc.9007199254740992'))).toBe('1.0.0-rc.9007199254740993')
+    expect(nextPrerelease(parse('1.0.0-rc.0007'))).toBe('1.0.0-rc.8')
+  })
+
+  it('keeps build metadata out of the result', () => {
+    expect(nextPrerelease(parse('1.2.3-rc.1+build.7'))).toBe('1.2.3-rc.2')
   })
 })

@@ -15,3 +15,24 @@
 .ts-semver-list .ts-k-kv__label {
   overflow-wrap: anywhere;
 }
+
+/* The verdict chip carries two pasted versions, so it can be longer than the
+   screen. Let it wrap instead of pushing the page sideways. */
+.ts-semver-verdict .ts-k-badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+/* A version has three parts, so a two-column strip always leaves one empty cell
+   showing the strip's gap colour. Border the cells and let the gap be the panel. */
+.ts-semver-parts {
+  gap: 6px;
+  background: transparent;
+  border: 0;
+}
+.ts-semver-parts .ts-k-stat {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}

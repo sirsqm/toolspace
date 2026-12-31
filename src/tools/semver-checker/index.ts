@@ -103,7 +103,7 @@ const tool: Tool = {
     // screen reader hears, so a keystroke is not announced five times over.
     const status = el('p', { class: 'ts-semver-sr', role: 'status', 'aria-live': 'polite' })
 
-    const verdict = el('div', { class: 'ts-k-chips' })
+    const verdict = el('div', { class: 'ts-k-chips ts-semver-verdict' })
     const rangeWords = el('p', { class: 'ts-k-hint' })
     const boundsRows = kvList()
     const detailRows = kvList()
@@ -112,6 +112,7 @@ const tool: Tool = {
     // A pasted range can be one long token; let the row labels break rather
     // than push the panel wider than a 360px screen.
     for (const list of [boundsRows, detailRows, bumpRows]) list.classList.add('ts-semver-list')
+    partsRow.classList.add('ts-semver-parts')
 
     const clear = button('Clear', {
       icon: 'eraser',
