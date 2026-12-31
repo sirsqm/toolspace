@@ -149,6 +149,17 @@ is actionable:
   small custom handler; that is how the `blob:` gap in `img-src` was found.
   `frame-ancestors 'none'` also blocks iframe test harnesses on purpose — relax
   that one directive in the local server, not in the repo.
+- **Overflow sweeps without a browser driver.** There is no Playwright/puppeteer
+  here, but `chromium` is installed. Headless Chromium refuses a window narrower
+  than 500px, so `--window-size=360,...` silently gives you a 500px viewport —
+  set the width on a same-origin `<iframe>` instead, serve `dist/` with
+  `python3 -m http.server`, and have a sibling page measure
+  `iframe.contentDocument.documentElement.scrollWidth` and every
+  `main *` rect against the iframe's `clientWidth`. Two traps: tool routes are
+  `#/<slug>` (not `#/tools/<slug>`; a wrong one renders the 404 page, whose
+  empty `main` makes the sweep look clean), and `--dump-dom` needs the probe's
+  result written into the DOM before `--virtual-time-budget` expires.
+
 - **Image uploads need `blob:` in `img-src`.** Image tools hand the chosen file
   to an `<img>` as an object URL. Without `blob:` the load is refused and the
   file looks corrupt. `createImageBitmap(blob)` is not governed by `img-src`, so
