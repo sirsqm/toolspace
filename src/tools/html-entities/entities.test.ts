@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { codePointCount, codePoints, decode, decodeReport, encode, namedEntities, stripTags } from './entities'
+import {
+  codePointCount,
+  codePoints,
+  decode,
+  decodeReport,
+  encode,
+  entityCatalogue,
+  NAMED,
+  namedEntities,
+  searchEntities,
+  stripTags,
+} from './entities'
 
 describe('encode', () => {
   it('escapes the characters that break HTML', () => {
@@ -274,5 +285,58 @@ describe('codePointCount', () => {
   it('agrees with the inspector row count', () => {
     const text = 'a😀b é'
     expect(codePointCount(text)).toBe(codePoints(text).length)
+  })
+})
+
+describe('entityCatalogue', () => {
+  it('lists every named entity sorted by name', () => {
+    const rows = entityCatalogue()
+    expect(rows.length).toBe(Object.keys(NAMED).length)
+    const names = rows.map((row) => row.name)
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
+    expect(rows.find((row) => row.name === 'copy')).toMatchObject({ entity: '&copy;', char: '©', code: 'U+00A9' })
+  })
+
+  it('writes a padded four-digit code point', () => {
+    expect(entityCatalogue().find((row) => row.name === 'amp')!.code).toBe('U+0026')
+  })
+})
+
+describe('searchEntities', () => {
+  it('returns the whole catalogue for an empty query', () => {
+    expect(searchEntities('')).toHaveLength(entityCatalogue().length)
+    expect(searchEntities('   ')).toHaveLength(entityCatalogue().length)
+  })
+
+  it('matches part of a name', () => {
+    const quotes = searchEntities('quo').map((row) => row.name)
+    expect(quotes).toContain('quot')
+    expect(quotes.every((name) => name.includes('quo'))).toBe(true)
+    expect(searchEntities('arr').map((row) => row.name)).toEqual(['darr', 'harr', 'larr', 'rarr', 'uarr'])
+  })
+
+  it('ignores the ampersand and semicolon around a name', () => {
+    expect(searchEntities('&copy;').map((row) => row.name)).toEqual(['copy'])
+    expect(searchEntities('&copy').map((row) => row.name)).toEqual(['copy'])
+  })
+
+  it('matches the character itself', () => {
+    expect(searchEntities('©').map((row) => row.name)).toEqual(['copy'])
+    expect(searchEntities('…').map((row) => row.name)).toEqual(['hellip'])
+  })
+
+  it('matches a code point in hex, bare hex or decimal', () => {
+    expect(searchEntities('U+00A9').map((row) => row.name)).toEqual(['copy'])
+    expect(searchEntities('a9').map((row) => row.name)).toEqual(['copy'])
+    expect(searchEntities('169').map((row) => row.name)).toEqual(['copy'])
+  })
+
+  it('finds nothing for an unknown query', () => {
+    expect(searchEntities('notanentity')).toEqual([])
+  })
+
+  it('is case insensitive', () => {
+    expect(searchEntities('COPY').map((row) => row.name)).toEqual(['copy'])
+    expect(searchEntities('u+00e9').map((row) => row.name)).toEqual([])
   })
 })

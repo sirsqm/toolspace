@@ -380,3 +380,55 @@ export function codePoints(input: string, limit = Number.POSITIVE_INFINITY): Ent
   }
   return rows
 }
+
+export interface EntityRow {
+  name: string
+  /** The reference as it is written, e.g. `&copy;`. */
+  entity: string
+  char: string
+  codePoint: number
+  /** Hex code point, e.g. `U+00A9`. */
+  code: string
+}
+
+function toRow(name: string, char: string): EntityRow {
+  const codePoint = char.codePointAt(0)!
+  return {
+    name,
+    entity: `&${name};`,
+    char,
+    codePoint,
+    code: `U+${codePoint.toString(16).toUpperCase().padStart(4, '0')}`,
+  }
+}
+
+/** Every named entity the decoder knows, sorted by name, for browsing. */
+export function entityCatalogue(): EntityRow[] {
+  return Object.keys(NAMED)
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => toRow(name, NAMED[name]))
+}
+
+/**
+ * Filter the catalogue by entity name, the character itself, or a code point.
+ *
+ * The code point is matched in the three forms people actually have to hand —
+ * `U+00A9`, `a9` and `169` — because pasting one from a spec or a bug report is
+ * the usual reason to look a name up at all.
+ */
+export function searchEntities(query: string): EntityRow[] {
+  const catalogue = entityCatalogue()
+  const needle = query.trim().toLowerCase().replace(/^&|;$/g, '')
+  if (!needle) return catalogue
+
+  const hex = needle.replace(/^u\+/, '')
+  const asHex = /^[0-9a-f]{1,6}$/.test(hex) ? parseInt(hex, 16) : null
+  const asDecimal = /^[0-9]{1,7}$/.test(needle) ? Number(needle) : null
+
+  return catalogue.filter((row) => {
+    if (row.name.toLowerCase().includes(needle)) return true
+    if (row.char === query.trim()) return true
+    if (asHex != null && row.codePoint === asHex) return true
+    return asDecimal != null && row.codePoint === asDecimal
+  })
+}

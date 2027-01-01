@@ -11,6 +11,7 @@ import {
   panel,
   segmented,
   table,
+  textField,
   textarea,
   toolLayout,
 } from '../../core/components'
@@ -22,6 +23,7 @@ import {
   decodeReport,
   encode,
   namedEntities,
+  searchEntities,
   stripTags,
   type ReferenceProblem,
 } from './entities'
@@ -30,6 +32,8 @@ import {
 const INSPECT_LIMIT = 200
 /** Problems listed in full before the rest are summarised. */
 const PROBLEM_LIMIT = 25
+/** Reference rows shown at once; the table scrolls past this. */
+const LOOKUP_LIMIT = 100
 
 const EXAMPLES: { label: string; value: string; mode: 'encode' | 'decode' }[] = [
   { label: '<a href="x">', value: '<a class="note">Tom & Jerry</a>', mode: 'encode' },
@@ -162,6 +166,52 @@ const tool: Tool = {
     // The visible panels carry the answer; this one line is what a screen
     // reader hears, so typing is not announced once per panel.
     const srStatus = el('p', { class: 'ts-entity-sr', role: 'status', 'aria-live': 'polite' })
+
+    const lookupInput = textField({
+      placeholder: 'copy, ©, U+00A9',
+      onInput: () => paintLookup(),
+    })
+    lookupInput.id = 'ts-entity-lookup'
+    lookupInput.setAttribute('autocomplete', 'off')
+    lookupInput.setAttribute('spellcheck', 'false')
+    const lookup = panel({ title: 'Find an entity', icon: 'search', meta: '' })
+    const lookupHost = el('div', { class: 'ts-entity-table' })
+    const lookupStatus = el('p', { class: 'ts-entity-sr', role: 'status', 'aria-live': 'polite' })
+
+    /** Browse or search the names the decoder knows. */
+    function paintLookup() {
+      const query = lookupInput.value.trim()
+      const rows = searchEntities(query)
+      const meta = lookup.querySelector('.ts-k-panel__meta')
+      if (meta) meta.textContent = `${rows.length.toLocaleString('en-US')} ${rows.length === 1 ? 'name' : 'names'}`
+      lookupStatus.textContent =
+        query === ''
+          ? `${rows.length} named entities available.`
+          : `${rows.length} ${rows.length === 1 ? 'match' : 'matches'} for ${query}.`
+
+      if (rows.length === 0) {
+        lookupHost.replaceChildren(
+          note(`Nothing matches “${query}”. Try a name (copy), the character itself (©), or a code point (U+00A9 or 169).`),
+        )
+        return
+      }
+
+      const shown = rows.slice(0, LOOKUP_LIMIT)
+      lookupHost.replaceChildren(
+        table(
+          [
+            { key: 'char', label: 'Char' },
+            { key: 'name', label: 'Name' },
+            { key: 'entity', label: 'Entity', mono: true },
+            { key: 'code', label: 'Code point', mono: true },
+          ],
+          shown.map((row) => ({ char: row.char, name: row.name, entity: row.entity, code: row.code })),
+        ),
+        ...(rows.length > shown.length
+          ? [note(`${(rows.length - shown.length).toLocaleString('en-US')} more — narrow the search to see them.`)]
+          : []),
+      )
+    }
 
     function paintProblems(list: ReferenceProblem[]) {
       if (list.length === 0) {
@@ -308,6 +358,7 @@ const tool: Tool = {
         problems,
         characters,
         names,
+        lookup,
         note(
           'Only the characters that break HTML are escaped by default, so accented text stays readable. Decoding reads &copy; style names and &#169; / &#xA9; numbers; anything it cannot read is reported above and left untouched.',
         ),
@@ -315,8 +366,19 @@ const tool: Tool = {
       ),
     )
 
+    lookup.body.append(
+      field(lookupInput, {
+        label: 'Search the named entities',
+        forId: lookupInput.id,
+        hint: 'By name, by the character itself, or by code point. Only the names listed here are decoded; anything else is reported above.',
+      }),
+      lookupStatus,
+      lookupHost,
+    )
+
     paintOptions()
     run()
+    paintLookup()
   },
 }
 
