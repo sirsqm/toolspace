@@ -7,4 +7,29 @@
   border-radius: 0;
 }
 
-.ts-entity-char { font-family: var(--mono); font-size: 15px; }
+/* A long reference or a huge paste must wrap inside the row rather than push
+   the panel past the viewport at 360px. */
+.ts-entity-table .ts-k-table td,
+.ts-entity-table .ts-k-finding__name,
+.ts-entity-table .ts-k-finding__message { overflow-wrap: anywhere; }
+
+/* The panel class sets `display`, which beats the UA `[hidden]` rule, so an
+   empty problems list would otherwise leave a bare header on screen. */
+.ts-entity-block[hidden] { display: none !important; }
+
+/* Options that do not apply to the current direction stay readable but are
+   clearly inert; the real control is disabled, so this is paint only. */
+.ts-k-check.is-disabled { opacity: 0.55; }
+
+/* Screen-reader-only status line; the visible panels carry the same answer. */
+.ts-entity-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
