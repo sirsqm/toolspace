@@ -174,7 +174,9 @@ const tool: Tool = {
     lookupInput.id = 'ts-entity-lookup'
     lookupInput.setAttribute('autocomplete', 'off')
     lookupInput.setAttribute('spellcheck', 'false')
-    const lookup = panel({ title: 'Find an entity', icon: 'search', meta: '' })
+    // The kit only renders the meta slot when it starts non-empty, so seed it with
+    // the catalogue size; paintLookup overwrites it with the match count.
+    const lookup = panel({ title: 'Find an entity', icon: 'search', meta: `${searchEntities('').length} names` })
     const lookupHost = el('div', { class: 'ts-entity-table' })
     const lookupStatus = el('p', { class: 'ts-entity-sr', role: 'status', 'aria-live': 'polite' })
 

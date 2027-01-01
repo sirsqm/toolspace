@@ -168,6 +168,17 @@ is actionable:
   `Tool.remote` off the registry in `src/ui/privacy.ts`, so it cannot go stale
   when a tool is added. `public/_headers` is still the manual list — those two
   are the only places a network origin is declared.
+- **A rebuild wipes `dist/`**, so any probe page you drop there is gone after
+  `npm run build` — write it again before the next sweep, and check with `curl`
+  that it is still 200 rather than reading a 404 as a clean result.
+- **One iframe per chromium run.** A probe that creates several same-origin
+  iframes in sequence (each `onload` → `setTimeout` → measure → next) stalls
+  under `--virtual-time-budget` and dumps a `pending` placeholder. Measure one
+  width per invocation, pass the width in the query string, and poll with
+  `setInterval` until the tool's rows exist instead of chaining timers. A
+  probe that silently throws leaves the same `pending`, so install
+  `window.onerror` and write the message into the result node.
+
 - **Per-route metadata lives in `src/core/meta.ts`.** A hash-router SPA has one
   static `<head>`, so `applyMeta()` sets `document.title`, the description and a
   `<link rel="canonical">` on every route change. `SITE_ORIGIN` is a hardcoded
