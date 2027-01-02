@@ -14,7 +14,7 @@ export interface StrengthResult {
   guessesLog10: number
   /** Short label such as "weak" or "strong". */
   label: 'very weak' | 'weak' | 'fair' | 'strong' | 'very strong'
-  /** 0-4, suitable for a meter width. */
+  /** 0-4, suitable for a meter width. Measured against the requested attacker. */
   score: number
   /** Shannon entropy of the character pool, i.e. the ceiling for random input. */
   entropyBits: number
@@ -317,12 +317,20 @@ function labelFor(score: number): StrengthResult['label'] {
   return (['very weak', 'weak', 'fair', 'strong', 'very strong'] as const)[score]
 }
 
-/** Map a log10 guess count to the 0-4 score used by the meter. */
-export function scoreFromGuesses(guessesLog10: number): number {
-  if (guessesLog10 < 6) return 0
-  if (guessesLog10 < 9) return 1
-  if (guessesLog10 < 12) return 2
-  if (guessesLog10 < 16) return 3
+/**
+ * Map a crack time in seconds to the 0-4 score used by the meter.
+ *
+ * The score is a property of the password *against a given attacker*, not of
+ * the password alone: "P@ssw0rd2024" is worth seconds to someone holding a
+ * stolen fast-hash database and decades to someone guessing at a login form.
+ * Thresholds are the ones a person can reason about — a minute, a day, a year,
+ * a century.
+ */
+export function scoreFromSeconds(seconds: number): number {
+  if (Number.isNaN(seconds) || seconds < 60) return 0
+  if (seconds < 86_400) return 1
+  if (seconds < 31_536_000) return 2
+  if (seconds < 3_153_600_000) return 3
   return 4
 }
 
@@ -410,11 +418,11 @@ export function analyzePassword(password: string, guessesPerSecond = 1e10): Stre
   if (length < 12) suggestions.push('Aim for at least 12 characters.')
   if (breakdown.symbols === 0 && breakdown.other === 0) suggestions.push('Add a symbol or two.')
   if (breakdown.upper === 0 && breakdown.lower > 0) suggestions.push('Mix upper and lower case.')
-  if (length >= 12 && scoreFromGuesses(guessesLog10) >= 3) {
+  const seconds = Math.pow(10, guessesLog10) / Math.max(guessesPerSecond, 1)
+  const score = scoreFromSeconds(seconds)
+  if (length >= 12 && score >= 3) {
     suggestions.push('Store it in a password manager so length does not cost you anything.')
   }
-
-  const score = scoreFromGuesses(guessesLog10)
 
   return {
     guessesLog10,

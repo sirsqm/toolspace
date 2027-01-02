@@ -231,6 +231,11 @@ const tool: Tool = {
           ),
         ),
         actions(el('div', { class: 'ts-pw-meter' }, strength.root), label),
+        el(
+          'p',
+          { class: 'ts-k-hint ts-pw-verdict-hint' },
+          'Score and crack time are both measured against the attack model below — change it to see the other answer.',
+        ),
         figures,
         spoken,
         panel({ title: 'Attack model', icon: 'bolt' }, ratePicker, rateNote),

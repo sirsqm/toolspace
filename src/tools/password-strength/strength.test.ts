@@ -15,7 +15,7 @@ import {
   longestSequenceRun,
   rateForScenario,
   repeatingUnit,
-  scoreFromGuesses,
+  scoreFromSeconds,
 } from './strength'
 
 describe('estimateGuessesLog10', () => {
@@ -226,14 +226,37 @@ describe('attack models', () => {
   })
 })
 
-describe('scoreFromGuesses', () => {
-  it('steps at the documented thresholds', () => {
-    expect(scoreFromGuesses(0)).toBe(0)
-    expect(scoreFromGuesses(5.9)).toBe(0)
-    expect(scoreFromGuesses(6)).toBe(1)
-    expect(scoreFromGuesses(9)).toBe(2)
-    expect(scoreFromGuesses(12)).toBe(3)
-    expect(scoreFromGuesses(16)).toBe(4)
+describe('scoreFromSeconds', () => {
+  it('steps at the thresholds a person can reason about', () => {
+    expect(scoreFromSeconds(0)).toBe(0)
+    expect(scoreFromSeconds(59.9)).toBe(0)
+    expect(scoreFromSeconds(60)).toBe(1)
+    expect(scoreFromSeconds(86_399)).toBe(1)
+    expect(scoreFromSeconds(86_400)).toBe(2)
+    expect(scoreFromSeconds(31_535_999)).toBe(2)
+    expect(scoreFromSeconds(31_536_000)).toBe(3)
+    expect(scoreFromSeconds(3_153_599_999)).toBe(3)
+    expect(scoreFromSeconds(3_153_600_000)).toBe(4)
+  })
+
+  it('treats an unbounded time as the top score', () => {
+    expect(scoreFromSeconds(Number.POSITIVE_INFINITY)).toBe(4)
+  })
+})
+
+describe('the verdict depends on the attacker', () => {
+  it('calls a substituted word and a year weak offline, strong online', () => {
+    const offline = analyzePassword('P@ssw0rd2024', 1e10)
+    const online = analyzePassword('P@ssw0rd2024', 100)
+    expect(offline.score).toBe(0)
+    expect(online.score).toBeGreaterThanOrEqual(2)
+    expect(offline.crackTime).not.toBe(online.crackTime)
+  })
+
+  it('keeps a 16-character random password at the top at every rate', () => {
+    for (const scenario of ATTACK_SCENARIOS) {
+      expect(analyzePassword('gT7#pLq2$Xw9mVz4', scenario.guessesPerSecond).score).toBe(4)
+    }
   })
 })
 
