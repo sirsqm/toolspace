@@ -11,6 +11,12 @@
   border: 0;
 }
 
+/* The kit's meter has no intrinsic width; give it room in the actions row. */
+.ts-pw-meter {
+  flex: 1 1 200px;
+  min-width: 120px;
+}
+
 .ts-pw-examples {
   display: flex;
   flex-wrap: wrap;

@@ -98,7 +98,7 @@ const tool: Tool = {
     function run() {
       const value = input.value
       const result = analyzePassword(value, rateForScenario(scenario))
-      strength.set(result.score, (result.score + 1) / 5)
+      strength.set(result.score, value ? (result.score + 1) / 5 : 0)
       label.textContent = value ? result.label : '—'
       label.className = `ts-k-badge ts-k-badge--${result.score >= 3 ? 'ok' : result.score >= 2 ? 'warn' : 'danger'}`
 
@@ -115,7 +115,7 @@ const tool: Tool = {
         stat({
           label: 'Time to crack',
           value: result.crackTime,
-          hint: value ? ATTACK_SCENARIOS.find((item) => item.value === scenario)?.hint : 'pick a scenario',
+          hint: value ? ATTACK_SCENARIOS.find((item) => item.value === scenario)?.hint : 'waiting for input',
         }),
         stat({
           label: 'Distinct characters',
@@ -230,7 +230,7 @@ const tool: Tool = {
             ),
           ),
         ),
-        actions(strength.root, label),
+        actions(el('div', { class: 'ts-pw-meter' }, strength.root), label),
         figures,
         spoken,
         panel({ title: 'Attack model', icon: 'bolt' }, ratePicker, rateNote),
